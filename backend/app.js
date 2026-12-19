@@ -22,6 +22,7 @@ function createApp({ database = db } = {}) {
   app.use('/api/notifications', require('./routes/notificationRoutes'));
   app.use('/api/operations', require('./routes/operationRoutes'));
   app.use('/api/tracking', require('./routes/trackingRoutes'));
+  app.use('/api', require('./routes/analyticsRoutes'));
   app.use((req, res) => res.status(404).json({ message: 'Not found' }));
   app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);

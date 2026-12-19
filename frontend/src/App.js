@@ -1,5 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import AppShell from './components/AppShell';
+import Analytics from './pages/Analytics';
 import PrivateRoute from './components/PrivateRoute';
 import Notifications from './pages/Notifications';
 import Operations from './pages/Operations';
@@ -22,6 +24,7 @@ export default function App() {
           <Route path="/change-password" element={<ChangePassword />} />
           <Route path="/unauthorized" element={<Unauthorized />} />
 
+          <Route element={<PrivateRoute><AppShell /></PrivateRoute>}>
           <Route path="/dashboard" element={
             <PrivateRoute>
               <Dashboard />
@@ -53,6 +56,8 @@ export default function App() {
             </PrivateRoute>
           } />
 
+          <Route path="/analytics" element={<PrivateRoute allowedRoles={['admin','dispatcher']}><Analytics /></PrivateRoute>} />
+          </Route>
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>
