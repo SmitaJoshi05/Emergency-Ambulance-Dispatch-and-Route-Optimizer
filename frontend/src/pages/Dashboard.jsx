@@ -64,7 +64,7 @@
 //       </div>
 
 //       <p style={{ marginTop: '1.5rem', fontSize: '13px', color: '#aaa', textAlign: 'center' }}>
-//         Auth working. More modules coming in Sprint 1 Day 3–5.
+//         Emergency dispatch and fleet management prototype.
 //       </p>
 //     </div>
 //   );
@@ -151,6 +151,7 @@ export default function Dashboard() {
       }}>
 
         <button onClick={() => navigate('/change-password')}>Change password</button>
+        <button onClick={() => navigate('/tracking')}>Fleet tracking</button>
         {['dispatcher','admin','hospital_staff','driver'].includes(user?.role) && (
           <button
             onClick={() => navigate('/emergencies')}
@@ -194,7 +195,7 @@ export default function Dashboard() {
         color: '#aaa',
         textAlign: 'center'
       }}>
-        Auth working. More modules coming in Sprint 1 Day 3–5.
+        Emergency dispatch and fleet management prototype.
       </p>
 
     </div>

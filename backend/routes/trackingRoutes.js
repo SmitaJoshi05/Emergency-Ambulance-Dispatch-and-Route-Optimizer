@@ -1,0 +1,11 @@
+const router=require('express').Router();
+const {protect,authorize}=require('../middleware/authMiddleware');
+const policy=require('../services/trackingPolicy');
+const {positiveId}=require('../services/emergencyPolicy');
+const repo=require('../repositories/trackingRepository');
+const fleet=require('../repositories/ambulanceRepository');
+router.use(protect,(req,res,next)=>{res.set('Cache-Control','no-store');next();});
+router.get('/',authorize('admin','dispatcher','driver','hospital_staff'),async(req,res)=>res.json(await repo.list(req.user,policy.page(req.query))));
+router.get('/:id/trail',authorize('admin','dispatcher','driver'),async(req,res)=>res.json(await repo.trail(req.user,positiveId(req.params.id))));
+router.post('/:id/report',authorize('driver'),async(req,res)=>res.status(201).json(await fleet.trackingReport(positiveId(req.params.id),policy.report(req.body),req.user)));
+module.exports=router;

@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import PrivateRoute from './components/PrivateRoute';
+import Tracking from './pages/Tracking';
 import Ambulances from './pages/Ambulances';
 import Login from './pages/Login';
 import ChangePassword from './pages/ChangePassword';
@@ -23,6 +24,8 @@ export default function App() {
               <Dashboard />
             </PrivateRoute>
           } />
+
+          <Route path="/tracking" element={<PrivateRoute allowedRoles={['dispatcher','admin','hospital_staff','driver']}><Tracking /></PrivateRoute>} />
 
           <Route path="/ambulances" element={
             <PrivateRoute allowedRoles={['dispatcher', 'admin', 'hospital_staff', 'driver']}>

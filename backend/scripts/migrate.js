@@ -1,6 +1,6 @@
 const { QueryTypes } = require('sequelize');
 const sequelize = require('../config/sequelize');
-const migrations = [require('../migrations/001-initial'),require('../migrations/002-auth'),require('../migrations/003-emergencies'),require('../migrations/004-ambulances'),require('../migrations/005-dispatch'),require('../migrations/006-routes')];
+const migrations = [require('../migrations/001-initial'),require('../migrations/002-auth'),require('../migrations/003-emergencies'),require('../migrations/004-ambulances'),require('../migrations/005-dispatch'),require('../migrations/006-routes'),require('../migrations/007-tracking')];
 const pool = require('../config/db');
 async function migrate() {
   const connection = await pool.getConnection();
@@ -13,7 +13,7 @@ async function migrate() {
     const ledger=existing.includes('schema_migrations');
     const applied=ledger ? await sequelize.query('SELECT version FROM schema_migrations',{type:QueryTypes.SELECT}) : [];
     const versions=new Set(applied.map(row=>row.version));
-    if([...versions].some(v=>!migrations.some(m=>m.version===v)) || (versions.has('002-auth')&&!versions.has('001-initial'))||(versions.has('003-emergencies')&&!versions.has('002-auth'))||(versions.has('004-ambulances')&&!versions.has('003-emergencies'))||(versions.has('005-dispatch')&&!versions.has('004-ambulances'))||(versions.has('006-routes')&&!versions.has('005-dispatch'))) throw Error('Unknown or inconsistent migration ledger');
+    if([...versions].some(v=>!migrations.some(m=>m.version===v)) || (versions.has('002-auth')&&!versions.has('001-initial'))||(versions.has('003-emergencies')&&!versions.has('002-auth'))||(versions.has('004-ambulances')&&!versions.has('003-emergencies'))||(versions.has('005-dispatch')&&!versions.has('004-ambulances'))||(versions.has('006-routes')&&!versions.has('005-dispatch'))||(versions.has('007-tracking')&&!versions.has('006-routes'))) throw Error('Unknown or inconsistent migration ledger');
     if(!versions.has('001-initial') && existing.some(t=>t!=='schema_migrations')) throw Error('Unverified existing schema or partial migration; no changes made. Back up and inspect before adopting.');
     if(versions.has('001-initial')&&Object.keys(require('../models/schema-v1').tables).some(t=>!existing.includes(t)))throw Error('Initial schema incomplete');
     if(versions.has('002-auth')&&(Object.keys(require('../models/schema-v2').tables).some(t=>!existing.includes(t))||!(await sequelize.getQueryInterface().describeTable('users')).must_change_password))throw Error('Auth schema incomplete');
@@ -37,6 +37,7 @@ async function migrate() {
     if(!d.requirements||!d.override_reason)throw Error('Dispatch schema incomplete');
     const r=await sequelize.getQueryInterface().describeTable('route_history');
     if(!r.leg||!r.context||!r.steps||!r.alternatives)throw Error('Route schema incomplete');
+    for(const table of ['ambulances','ambulance_location_history']){const t=await sequelize.getQueryInterface().describeTable(table);if(Object.keys(require('../models/schema-v7')).some(k=>!t[k]))throw Error('Tracking schema incomplete');}
   } finally {
     try { if (locked) await connection.query("SELECT RELEASE_LOCK(CONCAT('ambulance-migrate:', LEFT(SHA2(DATABASE(),256),40)))"); }
     finally { connection.release(); }

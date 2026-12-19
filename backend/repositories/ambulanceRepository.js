@@ -89,7 +89,7 @@ async function assignDriver(id,driverId,user){
       if(!d)fail(400,'Driver must be an active, ready driver account');
     }
     const next=a.status==='available'?'offline':a.status;
-    await c.execute("UPDATE ambulances SET driver_id=?,status=?,status_reason=CASE WHEN status='offline' THEN 'Driver assignment changed' ELSE status_reason END,gps_captured_at=NULL,gps_updated_at=NULL,location_source='unknown',latitude=NULL,longitude=NULL,last_updated=UTC_TIMESTAMP() WHERE id=?",[driverId,next,id]);
+    await c.execute("UPDATE ambulances SET driver_id=?,status=?,status_reason=CASE WHEN status='offline' THEN 'Driver assignment changed' ELSE status_reason END,gps_captured_at=NULL,gps_updated_at=NULL,location_source='unknown',latitude=NULL,longitude=NULL,accuracy_meters=NULL,speed_mps=NULL,heading_degrees=NULL,last_updated=UTC_TIMESTAMP() WHERE id=?",[driverId,next,id]);
     if(next!==a.status)await event(c,id,user,a.status,next,'Driver assignment changed');
     await audit(c,id,user,'ambulance_driver_changed');return get(c,id,user);
   });
@@ -115,7 +115,7 @@ async function location(id,data,user){
   return tx(async c=>{
     const a=await lock(c,id,user);
     if(a.gps_captured_at&&new Date(a.gps_captured_at)>=data.captured_at)fail(409,'Location is older than or equal to the current report');
-    await c.execute('UPDATE ambulances SET latitude=?,longitude=?,gps_captured_at=?,gps_updated_at=UTC_TIMESTAMP(3),location_source=?,last_updated=UTC_TIMESTAMP() WHERE id=?',[data.latitude,data.longitude,data.captured_at,data.source,id]);
+    await c.execute('UPDATE ambulances SET latitude=?,longitude=?,gps_captured_at=?,gps_updated_at=UTC_TIMESTAMP(3),location_source=?,accuracy_meters=NULL,speed_mps=NULL,heading_degrees=NULL,last_updated=UTC_TIMESTAMP() WHERE id=?',[data.latitude,data.longitude,data.captured_at,data.source,id]);
     await c.execute('INSERT INTO ambulance_location_history(ambulance_id,latitude,longitude,source,captured_at,received_at,actor_id) VALUES (?,?,?,?,?,UTC_TIMESTAMP(3),?)',[id,data.latitude,data.longitude,data.source,data.captured_at,user.id]);
     return get(c,id,user);
   });
@@ -129,4 +129,16 @@ async function history(id,user){
     return {locations,statuses};
   });
 }
-module.exports={list,byId,drivers,register,edit,assignDriver,status,location,history};
+async function trackingReport(id,data,user){
+  const tracking=require('../services/trackingPolicy');
+  return tx(async c=>{
+    const a=await lock(c,id,user);
+    const [[assignment]]=await c.execute("SELECT s.requirements FROM active_dispatches d JOIN dispatch_assignments s ON s.id=d.assignment_id JOIN emergencies e ON e.id=d.emergency_id WHERE d.ambulance_id=? AND s.released_at IS NULL AND e.assigned_ambulance_id=d.ambulance_id AND e.status IN ('dispatched','en_route','on_scene','transporting')",[id]);
+    tracking.validateVehicle(a,data,assignment);
+    const metrics=[data.accuracy_meters,data.speed_mps,data.heading_degrees];
+    await c.execute('UPDATE ambulances SET latitude=?,longitude=?,gps_captured_at=?,gps_updated_at=UTC_TIMESTAMP(3),location_source=?,accuracy_meters=?,speed_mps=?,heading_degrees=?,last_updated=UTC_TIMESTAMP() WHERE id=?',[data.latitude,data.longitude,data.captured_at,data.source,...metrics,id]);
+    await c.execute('INSERT INTO ambulance_location_history(ambulance_id,latitude,longitude,source,captured_at,received_at,actor_id,accuracy_meters,speed_mps,heading_degrees) VALUES (?,?,?,?,?,UTC_TIMESTAMP(3),?,?,?,?)',[id,data.latitude,data.longitude,data.source,data.captured_at,user.id,...metrics]);
+    return {accepted:true,vehicle_id:id,captured_at:data.captured_at,received_at:new Date()};
+  });
+}
+module.exports={list,byId,drivers,register,edit,assignDriver,status,location,history,trackingReport};
