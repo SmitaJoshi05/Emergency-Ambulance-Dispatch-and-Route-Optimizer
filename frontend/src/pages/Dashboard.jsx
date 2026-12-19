@@ -151,7 +151,7 @@ export default function Dashboard() {
       }}>
 
         <button onClick={() => navigate('/change-password')}>Change password</button>
-        {['dispatcher','admin','hospital_staff'].includes(user?.role) && (
+        {['dispatcher','admin','hospital_staff','driver'].includes(user?.role) && (
           <button
             onClick={() => navigate('/emergencies')}
             style={{

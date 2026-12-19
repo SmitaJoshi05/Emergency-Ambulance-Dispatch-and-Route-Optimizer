@@ -66,3 +66,20 @@ Drivers see only emergencies assigned to their own ambulance and may access/upda
 
 The refresh cookie is same-site and shared across tabs; concurrent cross-tab refresh may require reauthentication if a stale refresh is rejected. No refresh grace window is used. Expired session-retention cleanup and multi-instance throttling are deployment follow-ups. Integration tests run against a fresh isolated MySQL database using `node --test test/auth.integration.js` after migration, seed and Phase 2 integration.
 
+
+## Phase 4 — emergency management
+
+Migration 003 preserves prior records, adds unique UUID reference IDs (backfilled on legacy records), update/cancellation timestamps, expanded status enums, and an optional operational note on status history. Existing history is preserved; no fabricated historical events are created. Creation and accepted state changes write the emergency, status history and audit event in one MySQL transaction. A row lock serializes competing updates.
+
+Lifecycle: pending → dispatched → en_route → on_scene → transporting → resolved. Administrator or dispatcher can cancel a non-terminal emergency with a required operational reason. Drivers can advance only emergencies assigned to their vehicle; hospital staff is read-only and hospital-scoped. No reopening or skipping states. A valid matching active dispatch and dispatched ambulance are required to mark dispatched or advance/resolved. The future dispatch engine will create that assignment transaction; Phase 4 does not invent or auto-assign an ambulance. Closing an active case releases its matching dispatch and makes its dispatched ambulance available; a maintenance vehicle stays in maintenance. Legacy inconsistent assignments require operator review.
+
+Endpoints:
+- POST /api/emergencies: operator-entered severity (low/medium/critical), latitude and longitude required; optional bounded patient_name, location_address and description. Server owns status, reference and creation metadata.
+- GET /api/emergencies: scoped queue, defaults to active, priority order (severity then oldest first), page=1, limit=20 (maximum 100). Filters: status (active/all or exact), severity (all/low/medium/critical), sort (priority/newest/oldest), q (literal substring of reference, patient or address; maximum 100 characters). Returns count, total, page, limit, pages, emergencies. No clinical severity inference.
+- GET /api/emergencies/:id: scoped details, assignment readiness and currently supported transition options.
+- GET /api/emergencies/:id/history: scoped chronological status events.
+- PATCH /api/emergencies/:id/status: status and optional reason, required for cancellation.
+
+The UI exposes server-side search, filters and pagination, reference IDs, detail/history, role- and state-aware actions, and auto refresh. Existing data is not validated against an actual deployed database in this phase. Location and patient data are synthetic in the integration tests; do not enter real patient data into this prototype.
+
+Dispatch fixtures in the Phase 4 integration suite represent a valid active assignment for testing state progression; no live dispatch engine is present yet. Test: node --test test/emergency.integration.js on the isolated migrated and seeded CI database, before auth.integration.js (which intentionally changes demo account state). Patient-data minimization and long-term historical driver access are future policy decisions.

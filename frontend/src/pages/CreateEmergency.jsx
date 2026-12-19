@@ -18,7 +18,8 @@ export default function CreateEmergency() {
     location_address: '',
     latitude:         '',
     longitude:        '',
-    severity:         'critical',
+    severity:         '',
+    description:      '',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
@@ -55,6 +56,7 @@ export default function CreateEmergency() {
     if (!form.latitude || !form.longitude)
       return setError('Location coordinates are required. Use "Detect" or enter manually.');
 
+    if (!form.severity) return setError('Select an operator-assessed severity.');
     setLoading(true);
     try {
       await axios.post(
@@ -114,14 +116,14 @@ export default function CreateEmergency() {
         <form onSubmit={handleSubmit}>
           <div style={styles.group}>
             <label style={styles.label}>Patient name <span style={{ color: '#aaa', fontWeight: 400 }}>(optional)</span></label>
-            <input style={styles.input} name="patient_name"
+            <input style={styles.input} name="patient_name" maxLength={255}
               placeholder="e.g. Arjun Kumar"
               value={form.patient_name} onChange={handleChange} />
           </div>
 
           <div style={styles.group}>
             <label style={styles.label}>Location address <span style={{ color: '#aaa', fontWeight: 400 }}>(optional)</span></label>
-            <input style={styles.input} name="location_address"
+            <input style={styles.input} name="location_address" maxLength={500}
               placeholder="e.g. 14 Anna Nagar, Chennai"
               value={form.location_address} onChange={handleChange} />
           </div>
@@ -130,10 +132,10 @@ export default function CreateEmergency() {
             <label style={styles.label}>Coordinates <span style={{ color: '#C53030' }}>*</span></label>
             <div style={styles.locRow}>
               <input style={{ ...styles.input, flex: 1 }} name="latitude"
-                placeholder="Latitude" type="number" step="any"
+                placeholder="Latitude" type="number" step="any" min={-90} max={90} required
                 value={form.latitude} onChange={handleChange} />
               <input style={{ ...styles.input, flex: 1 }} name="longitude"
-                placeholder="Longitude" type="number" step="any"
+                placeholder="Longitude" type="number" step="any" min={-180} max={180} required
                 value={form.longitude} onChange={handleChange} />
               <button type="button" style={styles.locBtn} onClick={detectLocation} disabled={locating}>
                 {locating ? 'Detecting...' : 'Detect'}
@@ -145,17 +147,22 @@ export default function CreateEmergency() {
             <label style={styles.label}>Severity <span style={{ color: '#C53030' }}>*</span></label>
             <div style={styles.sevGrid}>
               {SEVERITY_OPTIONS.map(opt => (
-                <div
+                <button type="button" aria-pressed={form.severity===opt.value}
                   key={opt.value}
                   style={styles.sevOpt(opt, form.severity === opt.value)}
                   onClick={() => setForm(prev => ({ ...prev, severity: opt.value }))}
                 >
                   <div style={styles.sevLabel(opt, form.severity === opt.value)}>{opt.label}</div>
-                </div>
+                </button>
               ))}
             </div>
           </div>
 
+          <div style={styles.group}>
+            <label style={styles.label} htmlFor="description">Operational notes (optional)</label>
+            <textarea id="description" name="description" rows={3} maxLength={2000} value={form.description} onChange={handleChange} style={{...styles.input,height:'auto',padding:8}}/>
+          </div>
+          <p style={{fontSize:12,color:'#64748b'}}>Severity is entered by the operator; this system does not perform clinical triage.</p>
           <button type="submit" style={styles.submit} disabled={loading}>
             {loading ? 'Creating...' : 'Create emergency'}
           </button>

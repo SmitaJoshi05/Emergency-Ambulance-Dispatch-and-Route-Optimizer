@@ -46,3 +46,18 @@ test('access tokens require issuer, audience, algorithm and access claims',()=>{
   assert.equal(t.tokenId(r),id);assert.equal(t.matches(t.digest(r),r),true);assert.equal(t.matches(t.digest(r),next),false);
   assert.equal(require('../services/authService').strongPassword('x'.repeat(73)),false);
 });
+test('emergency policy rejects invalid fields, pagination and transitions',()=>{
+  const p=require('../services/emergencyPolicy');
+  const input=p.createInput({latitude:0,longitude:'0',severity:'critical',patient_name:'  Test  '});
+  assert.equal(input.latitude,0);assert.equal(input.patient_name,'Test');
+  for(const body of [{latitude:91,longitude:0,severity:'low'},{latitude:0,longitude:0,severity:'unknown'},{latitude:0,longitude:0,severity:'low',status:'resolved'},{latitude:0,longitude:0,severity:'low',description:[]}]){
+    assert.throws(()=>p.createInput(body),{status:400});
+  }
+  assert.throws(()=>p.queryInput({limit:'101'}),{status:400});
+  assert.throws(()=>p.queryInput({sort:'e.id; drop table'}),{status:400});
+  assert.throws(()=>p.transitionInput({status:'cancelled'}),{status:400});
+  assert.equal(p.canTransition('pending','resolved','admin'),false);
+  assert.equal(p.canTransition('dispatched','en_route','driver'),true);
+  assert.equal(p.canTransition('pending','cancelled','driver'),false);
+  assert.equal(p.canTransition('resolved','pending','admin'),false);
+});

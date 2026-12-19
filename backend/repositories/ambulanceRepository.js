@@ -1,7 +1,7 @@
 const db=require('../config/db');
 async function all(user){
   const scoped=user.role==='hospital_staff';
-  const where=scoped?" WHERE EXISTS (SELECT 1 FROM emergencies e JOIN hospital_staff_assignments hs ON hs.hospital_id=e.assigned_hospital_id WHERE hs.user_id=? AND e.assigned_ambulance_id=a.id AND e.status='dispatched')":"";
+  const where=scoped?" WHERE EXISTS (SELECT 1 FROM emergencies e JOIN hospital_staff_assignments hs ON hs.hospital_id=e.assigned_hospital_id WHERE hs.user_id=? AND e.assigned_ambulance_id=a.id AND e.status IN ('dispatched','en_route','on_scene','transporting'))":"";
   const fields=scoped?'a.id,a.vehicle_number,a.status,a.latitude,a.longitude,a.last_updated,u.name AS driver_name':'a.id,a.vehicle_number,a.status,a.latitude,a.longitude,a.last_updated,u.name AS driver_name,u.email AS driver_email';
   const [rows]=await db.execute('SELECT '+fields+' FROM ambulances a LEFT JOIN users u ON a.driver_id=u.id'+where+' ORDER BY a.status ASC,a.id ASC',scoped?[user.id]:[]);return rows;
 }

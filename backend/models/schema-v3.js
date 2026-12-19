@@ -1,0 +1,10 @@
+const {DataTypes:D,Sequelize}=require('sequelize');
+const statuses=['pending','dispatched','en_route','on_scene','transporting','resolved','cancelled'];
+const status={type:D.ENUM(...statuses),allowNull:false,defaultValue:'pending'};
+const previousStatus={type:D.ENUM(...statuses),allowNull:true};
+const newStatus={type:D.ENUM(...statuses),allowNull:false};
+const reference={type:D.STRING(36),allowNull:false,unique:true,defaultValue:D.UUIDV4};
+const updatedAt={type:D.DATE,allowNull:false,defaultValue:Sequelize.literal('CURRENT_TIMESTAMP')};
+const cancelledAt={type:D.DATE,allowNull:true};
+const reason={type:D.STRING(500),allowNull:true};
+module.exports={statuses,status,previousStatus,newStatus,reference,updatedAt,cancelledAt,reason};
