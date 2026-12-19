@@ -41,6 +41,11 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm test
+      - name: Trust isolated MySQL CA
+        run: |
+          docker cp "${{ job.services.mysql.id }}:/var/lib/mysql/ca.pem" "$RUNNER_TEMP/mysql-ca.pem"
+          echo "DB_SSL_CA=$RUNNER_TEMP/mysql-ca.pem" >> "$GITHUB_ENV"
+          echo "DB_SSL_VERIFY_IDENTITY=false" >> "$GITHUB_ENV"
       - run: npm run db:migrate
       - run: npm run db:migrate
       - run: npm run db:seed

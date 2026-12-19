@@ -13,14 +13,31 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+  cert_export:
+    image: mysql:8.4
+    user: root
+    depends_on:
+      db:
+        condition: service_healthy
+    network_mode: none
+    entrypoint: ["sh", "-c", "cp /var/lib/mysql/ca.pem /certs/ca.pem && chmod 644 /certs/ca.pem"]
+    volumes:
+      - mysql_data:/var/lib/mysql:ro
+      - mysql_certs:/certs
   backend:
     build: ./backend
     depends_on:
       db:
         condition: service_healthy
+      cert_export:
+        condition: service_completed_successfully
+    volumes:
+      - mysql_certs:/certs:ro
     environment:
       DB_HOST: db
       DB_PORT: 3306
+      DB_SSL_CA: /certs/ca.pem
+      DB_SSL_VERIFY_IDENTITY: "false"
       DB_NAME: ambulance_router
       DB_USER: ambulance_app
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
@@ -32,3 +49,4 @@ services:
     command: ["sh", "-c", "npm run db:migrate && node server.js"]
 volumes:
   mysql_data:
+  mysql_certs:

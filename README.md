@@ -15,7 +15,7 @@ Prerequisites: Node.js 22, npm and MySQL 8.4 (or Docker Compose). Use a **new em
 
 ### Without Docker
 
-Create an empty database and a dedicated non-root MySQL user with privileges on that database. Copy `backend/.env.example` to `backend/.env` and fill in the credentials. From `backend/`:
+Create an empty database and a dedicated non-root MySQL user with privileges on that database. Copy `backend/.env.example` to `backend/.env` and fill in the credentials. Configure DB_SSL_CA to point to the trusted CA for the MySQL server (obtain it directly from the database administrator). Keep hostname verification enabled for non-demo deployments. Docker and CI trust only the CA copied from their own isolated MySQL instance; they disable hostname checking because its auto-generated certificate does not carry the service hostname. No insecure key retrieval is enabled. From `backend/`:
 
 ```sh
 npm ci
