@@ -1,0 +1,20 @@
+const s=require('../models/schema-v4');
+const {QueryTypes}=require('sequelize');
+module.exports={version:'004-ambulances',async up(sequelize){
+  const qi=sequelize.getQueryInterface();
+  const a=await qi.describeTable('ambulances'), h=await qi.describeTable('ambulance_location_history');
+  const existing=await qi.showAllTables();
+  if(Object.keys(s.columns).some(k=>a[k])||Object.keys(s.historyColumns).some(k=>h[k])||existing.includes('ambulance_status_history')||String(a.status.type).includes('breakdown'))throw Error('Partial ambulance migration. Inspect backup before retrying.');
+  const duplicates=await sequelize.query('SELECT driver_id FROM ambulances WHERE driver_id IS NOT NULL GROUP BY driver_id HAVING COUNT(*)>1',{type:QueryTypes.SELECT});
+  if(duplicates.length)throw Error('Legacy duplicate driver assignments; reconcile them before migration 004. No records changed.');
+  await qi.addIndex('ambulances',['driver_id'],{unique:true,name:'ambulances_one_vehicle_per_driver'});
+  for(const [name,field] of Object.entries(s.columns))await qi.addColumn('ambulances',name,field);
+  await qi.changeColumn('ambulances','status',s.status);
+  await qi.changeColumn('ambulances','location_source',s.locationSource);
+  await qi.changeColumn('ambulances','gps_updated_at',{type:require('sequelize').DataTypes.DATE(3),allowNull:true});
+  await qi.changeColumn('ambulance_location_history','captured_at',{type:require('sequelize').DataTypes.DATE(3),allowNull:false,defaultValue:require('sequelize').Sequelize.literal('CURRENT_TIMESTAMP(3)')});
+  await qi.changeColumn('ambulance_location_history','source',s.historySource);
+  for(const [name,field] of Object.entries(s.historyColumns))await qi.addColumn('ambulance_location_history',name,field);
+  await qi.createTable('ambulance_status_history',s.tables.ambulance_status_history,{engine:'InnoDB',charset:'utf8mb4'});
+  await qi.addIndex('ambulance_status_history',['ambulance_id','created_at']);
+}};

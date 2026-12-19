@@ -8,6 +8,8 @@ export default function PrivateRoute({ children, allowedRoles }) {
 
   if (!user) return <Navigate to="/login" replace />;
 
+  if (user.must_change_password) return <Navigate to="/change-password" replace />;
+
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     return <Navigate to="/unauthorized" replace />;
   }

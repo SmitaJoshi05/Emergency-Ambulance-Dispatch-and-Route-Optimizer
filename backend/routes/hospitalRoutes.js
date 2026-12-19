@@ -1,0 +1,14 @@
+const router=require('express').Router();
+const {protect,authorize}=require('../middleware/authMiddleware');
+const {positiveId}=require('../services/emergencyPolicy');
+const {fail}=require('../services/errors');
+const repo=require('../repositories/hospitalRepository');
+const p=require('../services/hospitalPolicy');
+router.use(protect,(req,res,next)=>{res.set('Cache-Control','no-store');next();});
+router.get('/',authorize('admin','dispatcher','hospital_staff'),async(req,res)=>res.json(await repo.list(req.user)));
+router.get('/staff',authorize('admin'),async(req,res)=>res.json(await repo.staff()));
+router.post('/',authorize('admin','dispatcher'),async(req,res)=>res.status(201).json(await repo.create(p.detail(req.body),req.user)));
+router.patch('/:id',authorize('admin','dispatcher'),async(req,res)=>res.json(await repo.edit(positiveId(req.params.id),p.detail(req.body),req.user)));
+router.put('/:id/capacity',authorize('admin','dispatcher','hospital_staff'),async(req,res)=>res.json(await repo.verify(positiveId(req.params.id),p.capacity(req.body),req.user)));
+router.put('/:id/staff',authorize('admin'),async(req,res)=>{if(!req.body||Object.keys(req.body).length!==1||typeof req.body.user_id!=='number')fail(400,'Staff user ID required');res.json(await repo.assignStaff(positiveId(req.params.id),positiveId(req.body.user_id),req.user));});
+module.exports=router;

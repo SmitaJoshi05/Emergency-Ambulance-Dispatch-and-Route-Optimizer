@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
-import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 
 const ROLE_REDIRECTS = {
@@ -11,7 +10,7 @@ const ROLE_REDIRECTS = {
 };
 
 export default function Login() {
-  const { login, user } = useAuth();
+  const { login, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail]       = useState('');
@@ -20,19 +19,16 @@ export default function Login() {
   const [loading, setLoading]   = useState(false);
   const [showPw, setShowPw]     = useState(false);
 
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (authLoading) return <p>Loading...</p>;
+  if (user) return <Navigate to={user.must_change_password?'/change-password':'/dashboard'} replace />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const { data } = await axios.post(
-        `${process.env.REACT_APP_API_URL}/api/auth/login`,
-        { email, password }
-      );
-      login(data.user, data.token);
-      navigate(ROLE_REDIRECTS[data.user.role] || '/dashboard');
+      const data=await login(email,password);
+      navigate(data.user.must_change_password?'/change-password':(ROLE_REDIRECTS[data.user.role]||'/dashboard'));
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Try again.');
     } finally {
@@ -44,7 +40,7 @@ export default function Login() {
     page: {
       minHeight: '100vh', display: 'flex',
       alignItems: 'center', justifyContent: 'center',
-      backgroundColor: '#f7f7f5', padding: '1rem',
+      backgroundColor: '#e9eff4', padding: '1rem',
     },
     card: {
       background: '#fff', borderRadius: '12px',
@@ -57,7 +53,7 @@ export default function Login() {
     },
     icon: {
       width: '36px', height: '36px', borderRadius: '8px',
-      background: '#E53E3E', display: 'flex',
+      background: '#136c79', display: 'flex',
       alignItems: 'center', justifyContent: 'center',
     },
     title: { fontSize: '15px', fontWeight: '500', margin: 0 },
@@ -69,7 +65,7 @@ export default function Login() {
       fontSize: '14px', outline: 'none', boxSizing: 'border-box',
     },
     btn: {
-      width: '100%', height: '40px', background: '#E53E3E',
+      width: '100%', height: '40px', background: '#136c79',
       color: '#fff', border: 'none', borderRadius: '8px',
       fontSize: '14px', fontWeight: '500', cursor: 'pointer',
       marginTop: '0.25rem', opacity: loading ? 0.7 : 1,
@@ -105,27 +101,27 @@ export default function Login() {
           </div>
         </div>
 
-        {error && <div style={styles.error}>{error}</div>}
+        {error && <div role="alert" style={styles.error}>{error}</div>}
 
         <form onSubmit={handleSubmit}>
           <div style={styles.group}>
-            <label style={styles.label}>Email</label>
-            <input style={styles.input} type="email" placeholder="you@ambulance.com"
+            <label style={styles.label} htmlFor="login-email">Email</label>
+            <input id="login-email" autoComplete="username" style={styles.input} type="email" placeholder="you@ambulance.com"
               value={email} onChange={e => setEmail(e.target.value)} required />
           </div>
 
           <div style={styles.group}>
-            <label style={styles.label}>Password</label>
+            <label style={styles.label} htmlFor="login-password">Password</label>
             <div style={styles.pwWrap}>
               <input
                 style={{ ...styles.input, paddingRight: '38px' }}
-                type={showPw ? 'text' : 'password'}
+                id="login-password" autoComplete="current-password" type={showPw ? 'text' : 'password'}
                 placeholder="••••••••"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 required
               />
-              <button type="button" style={styles.pwBtn} onClick={() => setShowPw(p => !p)}>
+              <button type="button" aria-label={showPw?"Hide password":"Show password"} style={styles.pwBtn} onClick={() => setShowPw(p => !p)}>
                 {showPw
                   ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
                   : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>

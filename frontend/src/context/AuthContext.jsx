@@ -1,43 +1,18 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import { subscribe, refresh, login, logout, changePassword } from '../api';
 
-const AuthContext = createContext(null);
-
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const savedToken = localStorage.getItem('token');
-    const savedUser = localStorage.getItem('user');
-    if (savedToken && savedUser) {
-      setToken(savedToken);
-      setUser(JSON.parse(savedUser));
-    }
-    setLoading(false);
-  }, []);
-
-  const login = (userData, jwtToken) => {
-    setUser(userData);
-    setToken(jwtToken);
-    localStorage.setItem('token', jwtToken);
-    localStorage.setItem('user', JSON.stringify(userData));
-  };
-
-  const logout = () => {
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-  };
-
-  return (
-    <AuthContext.Provider value={{ user, token, login, logout, loading }}>
-      {children}
-    </AuthContext.Provider>
-  );
+const AuthContext=createContext(null);
+export function AuthProvider({children}){
+  const [session,setSession]=useState(null);
+  const [loading,setLoading]=useState(true);
+  useEffect(()=>{
+    let active=true;
+    // Remove legacy stored tokens; never use them to authenticate.
+    try{localStorage.removeItem('token');localStorage.removeItem('user');}catch{}
+    const unsubscribe=subscribe(setSession);
+    refresh().catch(()=>{}).finally(()=>{if(active)setLoading(false);});
+    return ()=>{active=false;unsubscribe();};
+  },[]);
+  return <AuthContext.Provider value={{user:session?.user||null,token:session?.token||null,login,logout,changePassword,loading}}>{children}</AuthContext.Provider>;
 }
-
-export function useAuth() {
-  return useContext(AuthContext);
-}
+export function useAuth(){return useContext(AuthContext);}

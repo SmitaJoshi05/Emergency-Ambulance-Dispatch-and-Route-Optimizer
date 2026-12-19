@@ -1,88 +1,19 @@
-const db = require('../config/db');
-const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
-
-// POST /api/auth/login
-const login = async (req, res) => {
-  const { email, password } = req.body;
-
-  if (!email || !password)
-    return res.status(400).json({ message: 'Email and password are required' });
-
-  try {
-    const [rows] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
-
-    if (rows.length === 0)
-      return res.status(401).json({ message: 'Invalid credentials' });
-
-    const user = rows[0];
-    const isMatch = await bcrypt.compare(password, user.password);
-
-    if (!isMatch)
-      return res.status(401).json({ message: 'Invalid credentials' });
-
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '8h' }
-    );
-
-    res.json({
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-      },
-    });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
-};
-
-// POST /api/auth/register (admin only — protected via middleware)
-const register = async (req, res) => {
-  const { name, email, password, role } = req.body;
-
-  if (!name || !email || !password || !role)
-    return res.status(400).json({ message: 'All fields are required' });
-
-  const validRoles = ['dispatcher', 'driver', 'hospital_staff', 'admin'];
-  if (!validRoles.includes(role))
-    return res.status(400).json({ message: 'Invalid role' });
-
-  try {
-    const [existing] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
-    if (existing.length > 0)
-      return res.status(409).json({ message: 'Email already registered' });
-
-    const hashed = await bcrypt.hash(password, 10);
-    await db.query(
-      'INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)',
-      [name, email, hashed, role]
-    );
-
-    res.status(201).json({ message: 'User registered successfully' });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
-};
-
-// GET /api/auth/me (get logged-in user info)
-const getMe = async (req, res) => {
-  try {
-    const [rows] = await db.query(
-      'SELECT id, name, email, role, created_at FROM users WHERE id = ?',
-      [req.user.id]
-    );
-    if (rows.length === 0)
-      return res.status(404).json({ message: 'User not found' });
-
-    res.json(rows[0]);
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
-};
-
-module.exports = { login, register, getMe };
+const service=require('../services/authService');
+const cookieName='ambulance_refresh';
+function options(){return {httpOnly:true,secure:process.env.NODE_ENV==='production'||process.env.AUTH_COOKIE_SECURE==='true',sameSite:'strict',path:'/api/auth'};}
+function read(req){
+  const parts=(req.headers.cookie||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(cookieName+'='));
+  return parts.length===1?parts[0].slice(cookieName.length+1):null;
+}
+function issue(res,result){
+  const {refresh,expires, ...body}=result;
+  res.cookie(cookieName,refresh,{...options(),expires});
+  return res.json(body);
+}
+exports.login=async(req,res)=>issue(res,await service.login(req.body||{}));
+exports.refresh=async(req,res)=>issue(res,await service.refresh(read(req)));
+exports.logout=async(req,res)=>{await service.logout(read(req));res.clearCookie(cookieName,options());res.status(204).end();};
+exports.register=async(req,res)=>res.status(201).json(await service.register(req.body||{},req.user));
+exports.getMe=async(req,res)=>res.json(service.publicUser(req.user));
+exports.changePassword=async(req,res)=>{await service.changePassword(req.body||{},req.user);res.clearCookie(cookieName,options());res.status(204).end();};
+exports.resetPassword=async(req,res)=>{await service.resetPassword(req.params.id,req.body||{},req.user);res.status(204).end();};

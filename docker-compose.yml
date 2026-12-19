@@ -1,0 +1,66 @@
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ambulance_router
+      MYSQL_USER: ambulance_app
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  cert_export:
+    image: mysql:8.4
+    user: root
+    depends_on:
+      db:
+        condition: service_healthy
+    network_mode: none
+    entrypoint: ["sh", "-c", "cp /var/lib/mysql/ca.pem /certs/ca.pem && chmod 644 /certs/ca.pem"]
+    volumes:
+      - mysql_data:/var/lib/mysql:ro
+      - mysql_certs:/certs
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+      cert_export:
+        condition: service_completed_successfully
+    volumes:
+      - mysql_certs:/certs:ro
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_SSL_CA: /certs/ca.pem
+      DB_SSL_VERIFY_IDENTITY: "false"
+      DB_NAME: ambulance_router
+      DB_USER: ambulance_app
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      ROUTING_BASE_URL: ${ROUTING_BASE_URL:-}
+    ports:
+      - "127.0.0.1:5000:5000"
+    command: ["sh", "-c", "npm run db:migrate && node server.js"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:8080"
+volumes:
+  mysql_data:
+  mysql_certs:

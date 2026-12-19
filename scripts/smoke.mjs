@@ -1,0 +1,62 @@
+// Run ONLY on a fresh, seeded, disposable local Compose stack.
+import assert from 'node:assert/strict';
+const base=process.env.SMOKE_URL||'http://localhost:3000';
+assert.ok(['localhost','127.0.0.1'].includes(new URL(base).hostname),'Smoke test only permits loopback');
+const password=process.env.DEMO_ADMIN_PASSWORD;
+assert.ok(password?.length>=12,'Set disposable demo password');
+async function request(path,{token,body,method='GET',status=200,cookie}={}){
+  const headers={...(token?{Authorization:'Bearer '+token}:{}),...(cookie?{Cookie:cookie}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})};
+  const r=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+  const data=r.status===204?null:await r.json();
+  assert.equal(r.status,status,path+' expected '+status+' got '+r.status+' '+(r.status>=400?data?.message:''));
+  if(path.startsWith('/api/'))assert.equal(r.headers.get('cache-control'),'no-store');
+  return {data,headers:r.headers};
+}
+const api=async(path,token,body,method='GET',status=200)=>(await request('/api'+path,{token,body,method,status})).data;
+async function login(role){
+  const r=await request('/api/auth/login',{method:'POST',body:{email:role+'@demo.invalid',password}});
+  const cookie=r.headers.get('set-cookie');assert.match(cookie,/HttpOnly/i);assert.match(cookie,/SameSite=Strict/i);
+  return {token:r.data.token,cookie:cookie.split(';')[0]};
+}
+const index=await fetch(base+'/dashboard');
+assert.equal(index.status,200);assert.match(await index.text(),/Ambulance Dispatch/);assert.match(index.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+await request('/health');
+await api('/dashboard',undefined,undefined,'GET',401);
+const admin=await login('admin'),driver=await login('driver'),staff=await login('hospital_staff');
+const A=admin.token,D=driver.token,H=staff.token;
+await api('/analytics',D,undefined,'GET',403);
+const fleet=await api('/ambulances',D);const vehicle=fleet.ambulances.find(a=>a.vehicle_number==='DEMO-001');assert.ok(vehicle,'Seeded vehicle missing');
+const v='/ambulances/'+vehicle.id;
+await api(v,A,{vehicle_number:'DEMO-001',vehicle_type:'advanced',has_oxygen:true,has_defibrillator:true,has_ventilator:false,capabilities_confirmed:true},'PATCH');
+await api(v+'/status',D,{status:'available'},'PATCH');
+await api('/tracking/'+vehicle.id+'/report',D,{latitude:0,longitude:0.01,source:'simulated',captured_at:new Date().toISOString()},'POST',201);
+const hospital=(await api('/hospitals',H)).hospitals.find(h=>h.name==='Demo Hospital');assert.ok(hospital);
+await api('/hospitals/'+hospital.id,A,{name:'Demo Hospital',latitude:0,longitude:0.04,operational:true,address:'Synthetic'},'PATCH');
+await api('/hospitals/'+hospital.id+'/capacity',H,{er_available:1,icu_available:0,beds_available:0,confirmed:true},'PUT');
+const created=await api('/emergencies',A,{latitude:0,longitude:0.02,severity:'critical',description:'Synthetic release smoke test'},'POST',201);
+const id=created.emergency.id,e='/emergencies/'+id;
+await api(e,D,undefined,'GET',404);
+const requirements={vehicle_type:'advanced',has_oxygen:true,simulation:true};
+const preview=await api(e+'/dispatch/preview',A,requirements,'POST');assert.equal(preview.mode,'simulated');assert.equal(preview.candidates[0].id,vehicle.id);
+await api(e+'/dispatch',A,{...requirements,mode:'automatic',ambulance_id:vehicle.id,allow_approximate:true},'POST',201);
+assert.equal((await api(e,D)).status,'dispatched');
+const update=async(status)=>(await api(e+'/status',D,{status},'PATCH')).emergency;
+assert.equal((await update('en_route')).status,'en_route');
+assert.equal((await update('on_scene')).status,'on_scene');
+const hospitalPreview=await api(e+'/hospital/preview',A,{resource_kind:'er'},'POST');assert.equal(hospitalPreview.candidates[0].id,hospital.id);
+await api(e+'/hospital',A,{resource_kind:'er',hospital_id:hospital.id,mode:'automatic',allow_approximate:true},'POST',201);
+assert.equal((await api(e,H)).assigned_hospital_id,hospital.id);
+assert.equal((await update('transporting')).status,'transporting');
+const route=await api(e+'/route/refresh',D,{},'POST',201);assert.equal(route.route.estimate_type,'simulated');
+const inbox=await api('/notifications',H);assert.ok(inbox.notifications.some(n=>n.type==='hospital_incoming'&&n.emergency_id===id));
+assert.equal((await update('resolved')).status,'resolved');
+assert.equal((await api(v,D)).status,'available');
+const h=(await api('/hospitals',H)).hospitals.find(h=>h.id===hospital.id);
+assert.equal(h.capacity_fresh,false);
+const dashboard=await api('/dashboard',D);assert.equal(dashboard.active,0);
+const history=await api(e+'/history',A);assert.equal(history.history.at(-1).new_status,'resolved');
+const analytics=await api('/analytics?days=7',A);assert.ok(analytics.statuses.resolved>=1);assert.ok(analytics.first_dispatch.samples>=1);assert.ok(analytics.resolution.samples>=1);
+const refreshed=await request('/api/auth/refresh',{method:'POST',cookie:admin.cookie});assert.ok(refreshed.data.token);const newCookie=refreshed.headers.get('set-cookie').split(';')[0];
+await request('/api/auth/logout',{method:'POST',cookie:newCookie,status:204});
+await api('/dashboard',refreshed.data.token,undefined,'GET',401);
+console.log('PASS: Compose proxy, role isolation, simulated dispatch/tracking, hospital reservation, route, notification, resolution, analytics and session revocation');

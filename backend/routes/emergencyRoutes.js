@@ -1,38 +1,25 @@
-const express = require('express');
-const router = express.Router();
-const {
-  createEmergency,
-  getActiveEmergencies,
-  getEmergencyById,
-  updateEmergencyStatus,
-} = require('../controllers/emergencyController');
-const { protect, authorize } = require('../middleware/authMiddleware');
-
-// All emergency routes require login
+const express=require('express');
+const router=express.Router();
+const c=require('../controllers/emergencyController');
+const { protect,authorize }=require('../middleware/authMiddleware');
+const hospitals=require('../repositories/hospitalRepository');
+const hospitalPolicy=require('../services/hospitalPolicy');
+const routes=require('../repositories/routeRepository');
+const {fail}=require('../services/errors');
+const dispatch=require('../repositories/dispatchRepository');
+const planner=require('../services/dispatchPlanner');
+const {positiveId}=require('../services/emergencyPolicy');
+const readers=['admin','dispatcher','driver','hospital_staff'];
 router.use(protect);
-
-router.post(
-  '/',
-  authorize('dispatcher', 'admin'),
-  createEmergency
-);
-
-router.get(
-  '/',
-  authorize('dispatcher', 'admin', 'hospital_staff'),
-  getActiveEmergencies
-);
-
-router.get(
-  '/:id',
-  authorize('dispatcher', 'admin', 'hospital_staff', 'driver'),
-  getEmergencyById
-);
-
-router.patch(
-  '/:id/status',
-  authorize('dispatcher', 'admin'),
-  updateEmergencyStatus
-);
-
-module.exports = router;
+router.post('/',authorize('dispatcher','admin'),c.createEmergency);
+router.get('/',authorize(...readers),c.getActiveEmergencies);
+router.post('/:id/dispatch/preview',authorize('dispatcher','admin'),async(req,res)=>res.json(await dispatch.preview(positiveId(req.params.id),planner.input(req.body))));
+router.post('/:id/dispatch',authorize('dispatcher','admin'),async(req,res)=>res.status(201).json(await dispatch.assign(positiveId(req.params.id),planner.input(req.body,true),req.user)));
+router.post('/:id/hospital/preview',authorize('admin','dispatcher'),async(req,res)=>res.json(await hospitals.preview(positiveId(req.params.id),hospitalPolicy.selection(req.body))));
+router.post('/:id/hospital',authorize('admin','dispatcher'),async(req,res)=>res.status(201).json(await hospitals.select(positiveId(req.params.id),hospitalPolicy.selection(req.body,true),req.user)));
+router.get('/:id/route',authorize('admin','dispatcher','driver'),async(req,res)=>res.json(await routes.get(positiveId(req.params.id),req.user)));
+router.post('/:id/route/refresh',authorize('admin','dispatcher','driver'),async(req,res)=>{if(req.body!==undefined&&(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||Object.keys(req.body).length))fail(400,'Route endpoints are derived from the active assignment');res.status(201).json(await routes.refresh(positiveId(req.params.id),req.user));});
+router.get('/:id/history',authorize(...readers),c.getHistory);
+router.get('/:id',authorize(...readers),c.getEmergencyById);
+router.patch('/:id/status',authorize('dispatcher','admin','driver'),c.updateEmergencyStatus);
+module.exports=router;

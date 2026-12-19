@@ -1,208 +1,121 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { api } from '../api';
+import HospitalSelection from '../components/HospitalSelection';
+import RoutePanel from '../components/RoutePanel';
+import DispatchPanel from '../components/DispatchPanel';
 import { useAuth } from '../context/AuthContext';
 
-const SEVERITY = {
-  critical: { bg: '#FFF5F5', color: '#C53030', border: '#FEB2B2', dot: '#E53E3E' },
-  medium:   { bg: '#FFFAF0', color: '#C05621', border: '#FBD38D', dot: '#ED8936' },
-  low:      { bg: '#F0FFF4', color: '#276749', border: '#9AE6B4', dot: '#48BB78' },
-};
+const states=['pending','dispatched','en_route','on_scene','transporting','resolved','cancelled'];
+const label=s=>s.replaceAll('_',' ');
+const colors={critical:'#b91c1c',medium:'#a16207',low:'#047857'};
+const btn={padding:'8px 12px',border:'1px solid #cbd5e1',borderRadius:6,background:'#fff',cursor:'pointer'};
+const cell={padding:'12px 8px',borderBottom:'1px solid #e2e8f0',fontSize:13};
+const fmt=value=>value?new Date(value).toLocaleString():'—';
 
-const STATUS = {
-  pending:    { bg: '#EBF8FF', color: '#2B6CB0' },
-  dispatched: { bg: '#FAF5FF', color: '#553C9A' },
-  resolved:   { bg: '#F0FFF4', color: '#276749' },
-};
-
-export default function Emergencies() {
-  const { token, user } = useAuth();
-  const navigate = useNavigate();
-
-  const [emergencies, setEmergencies] = useState([]);
-  const [loading, setLoading]         = useState(true);
-  const [error, setError]             = useState('');
-  const [filter, setFilter]           = useState('all');
-  const [updating, setUpdating]       = useState(null);
-
-  const fetchEmergencies = async () => {
-    try {
-      const { data } = await axios.get(
-        `${process.env.REACT_APP_API_URL}/api/emergencies`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      setEmergencies(data.emergencies);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load emergencies');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchEmergencies();
-    const interval = setInterval(fetchEmergencies, 15000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const handleStatusChange = async (id, status) => {
-    setUpdating(id);
-    try {
-      await axios.patch(
-        `${process.env.REACT_APP_API_URL}/api/emergencies/${id}/status`,
-        { status },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      setEmergencies(prev =>
-        prev.map(e => e.id === id ? { ...e, status } : e)
-      );
-    } catch (err) {
-      alert(err.response?.data?.message || 'Update failed');
-    } finally {
-      setUpdating(null);
-    }
-  };
-
-  const canDispatch = ['dispatcher', 'admin'].includes(user?.role);
-
-  const filtered = filter === 'all'
-    ? emergencies
-    : emergencies.filter(e => e.severity === filter);
-
-  const counts = {
-    all:      emergencies.length,
-    critical: emergencies.filter(e => e.severity === 'critical').length,
-    medium:   emergencies.filter(e => e.severity === 'medium').length,
-    low:      emergencies.filter(e => e.severity === 'low').length,
-  };
-
-  const styles = {
-    page:    { padding: '2rem', maxWidth: '860px', margin: '0 auto' },
-    header:  { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' },
-    title:   { fontSize: '18px', fontWeight: '500' },
-    newBtn:  { padding: '8px 16px', background: '#E53E3E', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: '500', cursor: 'pointer' },
-    statRow: { display: 'flex', gap: '10px', marginBottom: '1.25rem' },
-    stat:    (sev) => ({ flex: 1, background: sev ? SEVERITY[sev].bg : '#f7f7f5', border: `0.5px solid ${sev ? SEVERITY[sev].border : '#eee'}`, borderRadius: '8px', padding: '0.75rem', textAlign: 'center' }),
-    statNum: (sev) => ({ fontSize: '22px', fontWeight: '500', color: sev ? SEVERITY[sev].color : '#333' }),
-    statLbl: { fontSize: '11px', color: '#888', marginTop: '2px' },
-    filters: { display: 'flex', gap: '8px', marginBottom: '1.25rem' },
-    chip:    (active) => ({ padding: '5px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer', border: '0.5px solid', background: active ? '#1A202C' : 'transparent', color: active ? '#fff' : '#666', borderColor: active ? '#1A202C' : '#ddd', transition: 'all 0.15s' }),
-    table:   { width: '100%', borderCollapse: 'collapse' },
-    th:      { fontSize: '11px', fontWeight: '500', color: '#888', textAlign: 'left', padding: '8px 12px', borderBottom: '0.5px solid #eee', textTransform: 'uppercase', letterSpacing: '0.04em' },
-    td:      { padding: '12px', borderBottom: '0.5px solid #f5f5f5', fontSize: '13px', verticalAlign: 'middle' },
-    sevBadge:(sev) => ({ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: '500', background: SEVERITY[sev].bg, color: SEVERITY[sev].color, border: `0.5px solid ${SEVERITY[sev].border}` }),
-    dot:     (sev) => ({ width: '6px', height: '6px', borderRadius: '50%', background: SEVERITY[sev].dot, flexShrink: 0 }),
-    stBadge: (st) => ({ fontSize: '11px', padding: '3px 10px', borderRadius: '20px', background: STATUS[st]?.bg || '#f5f5f5', color: STATUS[st]?.color || '#666' }),
-    select:  { height: '30px', padding: '0 8px', border: '0.5px solid #ddd', borderRadius: '6px', fontSize: '12px', background: '#fff', cursor: 'pointer' },
-    empty:   { textAlign: 'center', padding: '3rem', color: '#aaa', fontSize: '14px' },
-    refresh: { padding: '6px 14px', border: '0.5px solid #ddd', borderRadius: '8px', background: 'none', fontSize: '13px', cursor: 'pointer' },
-    autoTag: { fontSize: '11px', color: '#aaa', marginLeft: '8px' },
-  };
-
-  if (loading) return <div style={{ padding: '2rem', color: '#888' }}>Loading emergencies...</div>;
-  if (error)   return <div style={{ padding: '2rem', color: 'red' }}>{error}</div>;
-
-  return (
-    <div style={styles.page}>
-      <div style={styles.header}>
-        <div>
-          <h1 style={styles.title}>Active emergencies</h1>
-          <span style={styles.autoTag}>Auto-refreshes every 15s</span>
-        </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
-          <button style={styles.refresh} onClick={fetchEmergencies}>Refresh</button>
-          {canDispatch && (
-            <button style={styles.newBtn} onClick={() => navigate('/emergencies/new')}>
-              + New emergency
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div style={styles.statRow}>
-        <div style={styles.stat(null)}>
-          <div style={styles.statNum(null)}>{counts.all}</div>
-          <div style={styles.statLbl}>Total active</div>
-        </div>
-        {['critical', 'medium', 'low'].map(s => (
-          <div key={s} style={styles.stat(s)}>
-            <div style={styles.statNum(s)}>{counts[s]}</div>
-            <div style={styles.statLbl}>{s.charAt(0).toUpperCase() + s.slice(1)}</div>
-          </div>
-        ))}
-      </div>
-
-      <div style={styles.filters}>
-        {['all', 'critical', 'medium', 'low'].map(f => (
-          <span key={f} style={styles.chip(filter === f)} onClick={() => setFilter(f)}>
-            {f === 'all' ? `All (${counts.all})` : `${f.charAt(0).toUpperCase() + f.slice(1)} (${counts[f]})`}
-          </span>
-        ))}
-      </div>
-
-      {filtered.length === 0 ? (
-        <div style={styles.empty}>No emergencies in this category.</div>
-      ) : (
-        <div style={{ background: '#fff', border: '0.5px solid #eee', borderRadius: '12px', overflow: 'hidden' }}>
-          <table style={styles.table}>
-            <thead>
-              <tr>
-                {['#', 'Patient', 'Location', 'Severity', 'Status', 'Created by', 'Time', canDispatch ? 'Action' : ''].filter(Boolean).map(h => (
-                  <th key={h} style={styles.th}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(e => (
-                <tr key={e.id} style={{ background: e.severity === 'critical' ? '#fffafa' : '#fff' }}>
-                  <td style={styles.td}>
-                    <span style={{ fontWeight: '500', color: '#333' }}>#{e.id}</span>
-                  </td>
-                  <td style={styles.td}>
-                    {e.patient_name || <span style={{ color: '#aaa' }}>Unknown</span>}
-                  </td>
-                  <td style={{ ...styles.td, maxWidth: '180px' }}>
-                    <span style={{ fontSize: '12px', color: '#666' }}>
-                      {e.location_address || `${parseFloat(e.latitude).toFixed(3)}, ${parseFloat(e.longitude).toFixed(3)}`}
-                    </span>
-                  </td>
-                  <td style={styles.td}>
-                    <span style={styles.sevBadge(e.severity)}>
-                      <span style={styles.dot(e.severity)}></span>
-                      {e.severity}
-                    </span>
-                  </td>
-                  <td style={styles.td}>
-                    <span style={styles.stBadge(e.status)}>{e.status}</span>
-                  </td>
-                  <td style={styles.td}>
-                    <span style={{ fontSize: '12px', color: '#888' }}>{e.created_by_name || '—'}</span>
-                  </td>
-                  <td style={styles.td}>
-                    <span style={{ fontSize: '12px', color: '#aaa' }}>
-                      {new Date(e.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </td>
-                  {canDispatch && (
-                    <td style={styles.td}>
-                      <select
-                        style={styles.select}
-                        value={e.status}
-                        disabled={updating === e.id}
-                        onChange={ev => handleStatusChange(e.id, ev.target.value)}
-                      >
-                        <option value="pending">Pending</option>
-                        <option value="dispatched">Dispatched</option>
-                        <option value="resolved">Resolved</option>
-                      </select>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+export default function Emergencies(){
+  const {user}=useAuth();
+  const navigate=useNavigate();
+  const location=useLocation();
+  const canCreate=['admin','dispatcher'].includes(user?.role);
+  const [filters,setFilters]=useState({status:'active',severity:'all',sort:'priority',page:1,limit:20,q:''});
+  const [search,setSearch]=useState('');
+  const [result,setResult]=useState({emergencies:[],total:0,pages:0,page:1});
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [selected,setSelected]=useState(null);
+  const [history,setHistory]=useState([]);
+  const [next,setNext]=useState('');
+  const [reason,setReason]=useState('');
+  const [detailError,setDetailError]=useState('');
+  const [historyLoading,setHistoryLoading]=useState(false);
+  const fetchRows=useCallback(async signal=>{
+    try{
+      const {data}=await api.get('/api/emergencies',{params:filters,signal});
+      if(signal?.aborted)return;
+      setResult(data);setError('');
+    }catch(err){if(!signal?.aborted)setError(err.response?.data?.message||'Unable to load emergencies');}
+    finally{if(!signal?.aborted)setLoading(false);}
+  },[filters]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setLoading(true);fetchRows(controller.signal);
+    const timer=setInterval(()=>fetchRows(controller.signal),15000);
+    return()=>{clearInterval(timer);controller.abort();};
+  },[fetchRows]);
+  const filter=(key,value)=>setFilters(prev=>({...prev,[key]:value,page:1}));
+  useEffect(()=>{
+    if(!location.state?.caseId)return;
+    const c=new AbortController();
+    setHistoryLoading(true);
+    api.get('/api/emergencies/'+location.state.caseId,{signal:c.signal}).then(async ({data})=>{if(c.signal.aborted)return;setSelected(data.emergency??data);const h=await api.get('/api/emergencies/'+location.state.caseId+'/history',{signal:c.signal});if(!c.signal.aborted)setHistory(h.data.history);}).catch(e=>{if(!c.signal.aborted)setError(e.response?.data?.message||'Case unavailable');}).finally(()=>{if(!c.signal.aborted)setHistoryLoading(false);});
+    return()=>c.abort();
+  },[location.state?.caseId]);
+  async function detail(row){
+    setSelected(row);setHistory([]);setNext('');setReason('');setDetailError('');setHistoryLoading(true);
+    try{const {data}=await api.get('/api/emergencies/'+row.id+'/history');setHistory(data.history);}
+    catch(err){setDetailError(err.response?.data?.message||'Unable to load history');}
+    finally{setHistoryLoading(false);}
+  }
+  async function update(e){
+    e.preventDefault();if(!next||!selected)return;
+    setBusy(true);setDetailError('');
+    try{
+      const {data}=await api.patch('/api/emergencies/'+selected.id+'/status',{status:next,reason:reason.trim()||null});
+      await fetchRows();await detail(data.emergency);
+    }catch(err){setDetailError(err.response?.data?.message||'Unable to update status');}
+    finally{setBusy(false);}
+  }
+  return <main style={{maxWidth:1100,margin:'0 auto',padding:'2rem 1rem',color:'#0f172a'}}>
+    <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+      <div><button style={btn} onClick={()=>navigate('/dashboard')}>Back to dashboard</button><h1>Emergencies</h1></div>
+      <div style={{display:'flex',gap:8}}><button style={btn} onClick={()=>fetchRows()}>Refresh</button>{canCreate&&<button style={{...btn,background:'#b91c1c',color:'#fff'}} onClick={()=>navigate('/emergencies/new')}>New emergency</button>}</div>
+    </header>
+    <form onSubmit={e=>{e.preventDefault();filter('q',search.trim());}} style={{display:'flex',gap:12,flexWrap:'wrap',alignItems:'end',margin:'1rem 0'}}>
+      <label>Search<br/><input value={search} maxLength={100} placeholder="Reference, patient or address" onChange={e=>setSearch(e.target.value)} style={{...btn,minWidth:230}}/></label>
+      <button style={btn} type="submit">Search</button>
+      <label>Status<br/><select style={btn} value={filters.status} onChange={e=>filter('status',e.target.value)}>{['active','all',...states].map(s=><option key={s} value={s}>{label(s)}</option>)}</select></label>
+      <label>Severity<br/><select style={btn} value={filters.severity} onChange={e=>filter('severity',e.target.value)}>{['all','critical','medium','low'].map(s=><option key={s}>{s}</option>)}</select></label>
+      <label>Order<br/><select style={btn} value={filters.sort} onChange={e=>filter('sort',e.target.value)}><option value="priority">Severity, then oldest</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+    </form>
+    <p style={{color:'#475569'}}>{loading?'Loading…':result.total+' matching emergencies'} · Auto refresh every 15 seconds</p>
+    {error&&<p role="alert" style={{color:'#b91c1c'}}>{error}</p>}
+    <div style={{overflowX:'auto',border:'1px solid #e2e8f0',borderRadius:8}}>
+      <table style={{width:'100%',borderCollapse:'collapse',textAlign:'left'}}>
+        <thead><tr style={{background:'#f1f5f9'}}>{['Reference','Patient / location','Severity','Status','Created','Details'].map(x=><th style={cell} key={x}>{x}</th>)}</tr></thead>
+        <tbody>{result.emergencies.map(e=><tr key={e.id}>
+          <td style={cell}><code title={e.reference_id}>{e.reference_id}</code></td>
+          <td style={cell}><strong>{e.patient_name||'Unknown'}</strong><div>{e.location_address||e.latitude+', '+e.longitude}</div></td>
+          <td style={{...cell,color:colors[e.severity],fontWeight:600}}>{e.severity}</td>
+          <td style={cell}>{label(e.status)}{e.assignment_ready&&<div style={{color:'#64748b'}}>Ready for assignment</div>}</td>
+          <td style={cell}>{fmt(e.created_at)}</td>
+          <td style={cell}><button style={btn} disabled={busy||historyLoading} onClick={()=>detail(e)}>Open</button></td>
+        </tr>)}</tbody>
+      </table>
+      {!loading&&!result.emergencies.length&&<p style={{padding:20}}>No matching emergencies.</p>}
     </div>
-  );
+    <nav aria-label="Emergency pages" style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'12px 0'}}>
+      <button style={btn} disabled={filters.page<=1||loading} onClick={()=>setFilters(p=>({...p,page:p.page-1}))}>Previous</button>
+      <span>Page {result.page} of {Math.max(1,result.pages)}</span>
+      <button style={btn} disabled={filters.page>=result.pages||loading} onClick={()=>setFilters(p=>({...p,page:p.page+1}))}>Next</button>
+    </nav>
+    {selected&&<section style={{border:'1px solid #cbd5e1',borderRadius:8,padding:'1rem',marginTop:20}} aria-label="Emergency details">
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8}}><h2>Emergency #{selected.id}</h2><button style={btn} disabled={busy||historyLoading} onClick={()=>setSelected(null)}>Close</button></div>
+      <p><strong>Reference:</strong> {selected.reference_id}</p>
+      <p><strong>Status:</strong> {label(selected.status)} · <strong>Ambulance:</strong> {selected.ambulance_number||'Not assigned'} · <strong>Hospital:</strong> {selected.hospital_name||'Not assigned'}</p>
+      {selected.description&&<p>{selected.description}</p>}
+      {detailError&&<p role="alert" style={{color:'#b91c1c'}}>{detailError}</p>}
+      {canCreate&&selected.assignment_ready&&<DispatchPanel key={selected.id} id={selected.id} onBusy={setBusy} onAssigned={async row=>{await fetchRows();await detail(row);}}/>}
+      {canCreate&&selected.active_assignment&&['dispatched','en_route','on_scene','transporting'].includes(selected.status)&&<HospitalSelection key={selected.id+':'+selected.assigned_hospital_id} emergency={selected} onBusy={setBusy} disabled={busy} onAssigned={async row=>{await fetchRows();await detail(row);}}/>}
+      {['admin','dispatcher','driver'].includes(user?.role)&&selected.active_assignment&&['dispatched','en_route','on_scene','transporting'].includes(selected.status)&&<RoutePanel key={selected.id+':'+selected.status} id={selected.id} status={selected.status} disabled={busy}/>}
+      {selected.allowed_transitions?.length>0&&<form onSubmit={update} style={{display:'grid',gap:8,maxWidth:500}}>
+        <label>Next status <select style={btn} value={next} required onChange={e=>setNext(e.target.value)}><option value="">Select status</option>{selected.allowed_transitions.filter(s=>s!=='dispatched').map(s=><option key={s} value={s}>{label(s)}</option>)}</select></label>
+        <label>Operational note {next==='cancelled'?'(required)':'(optional)'}<textarea style={{width:'100%',boxSizing:'border-box'}} maxLength={500} rows={2} value={reason} required={next==='cancelled'} onChange={e=>setReason(e.target.value)}/></label>
+        <button style={btn} disabled={busy||!next}>Update status</button>
+      </form>}
+      <h3>Status history</h3>
+      {historyLoading?<p>Loading history…</p>:history.length?<ol>{history.map(h=><li key={h.id} style={{padding:'4px 0'}}>{h.previous_status?label(h.previous_status)+' → ':''}{label(h.new_status)} — {fmt(h.created_at)} ({h.actor_name}){h.reason&&<div>{h.reason}</div>}</li>)}</ol>:<p>No recorded status events.</p>}
+    </section>}
+  </main>;
 }
