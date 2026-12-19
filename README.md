@@ -21,6 +21,35 @@ Emergency coordination requires more than choosing the geographically nearest ve
 | Recovery | In-app notifications, exception queue and confirmed pre-arrival breakdown replacement |
 | Dashboards | Role-specific operational counts, historical 7/30/90-day charts and recorded assignment/resolution intervals |
 
+## Application screenshots
+
+Captured from the running Docker Compose application with synthetic demonstration cases, simulated vehicle positions and demo hospital capacities. Click any preview to view the full-resolution screenshot.
+
+### Operations dashboard
+
+[![Operations overview showing active emergencies, fleet status and priority cases](docs/screenshots/02-operations-dashboard.png)](docs/screenshots/02-operations-dashboard.png)
+
+### Emergency coordination and tracking
+
+| Emergency management | Fleet tracking |
+| --- | --- |
+| [![Emergency priority queue, case status and search](docs/screenshots/03-emergency-management.png)](docs/screenshots/03-emergency-management.png) | [![Reported vehicle positions, source and freshness indicators](docs/screenshots/06-fleet-tracking.png)](docs/screenshots/06-fleet-tracking.png) |
+
+### Hospital coordination and historical analytics
+
+| Hospital capacity | Operational analytics |
+| --- | --- |
+| [![Verified hospital resources and unreserved capacity](docs/screenshots/07-hospital-capacity.png)](docs/screenshots/07-hospital-capacity.png) | [![Historical emergency activity and recorded timing metrics](docs/screenshots/10-operational-analytics.png)](docs/screenshots/10-operational-analytics.png) |
+
+<details>
+<summary><strong>Active dispatch details — expanded workflow</strong></summary>
+
+Operator-confirmed ambulance assignment, destination selection, route estimate and case history.
+
+[![Active dispatch details and case lifecycle](docs/screenshots/04-active-dispatch-details.png)](docs/screenshots/04-active-dispatch-details.png)
+
+</details>
+
 ## Architecture
 
 ```mermaid
