@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import RoutePanel from '../components/RoutePanel';
 import DispatchPanel from '../components/DispatchPanel';
 import { useAuth } from '../context/AuthContext';
 
@@ -97,6 +98,7 @@ export default function Emergencies(){
       {selected.description&&<p>{selected.description}</p>}
       {detailError&&<p role="alert" style={{color:'#b91c1c'}}>{detailError}</p>}
       {canCreate&&selected.assignment_ready&&<DispatchPanel key={selected.id} id={selected.id} onBusy={setBusy} onAssigned={async row=>{await fetchRows();await detail(row);}}/>}
+      {['admin','dispatcher','driver'].includes(user?.role)&&selected.active_assignment&&['dispatched','en_route','on_scene','transporting'].includes(selected.status)&&<RoutePanel key={selected.id+':'+selected.status} id={selected.id} status={selected.status} disabled={busy}/>}
       {selected.allowed_transitions?.length>0&&<form onSubmit={update} style={{display:'grid',gap:8,maxWidth:500}}>
         <label>Next status <select style={btn} value={next} required onChange={e=>setNext(e.target.value)}><option value="">Select status</option>{selected.allowed_transitions.filter(s=>s!=='dispatched').map(s=><option key={s} value={s}>{label(s)}</option>)}</select></label>
         <label>Operational note {next==='cancelled'?'(required)':'(optional)'}<textarea style={{width:'100%',boxSizing:'border-box'}} maxLength={500} rows={2} value={reason} required={next==='cancelled'} onChange={e=>setReason(e.target.value)}/></label>

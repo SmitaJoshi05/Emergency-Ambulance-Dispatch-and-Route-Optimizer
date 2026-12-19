@@ -116,3 +116,14 @@ From a pending emergency, an admin or dispatcher can specify the exact vehicle t
 - Assignment, active reservation, emergency/fleet status, history, audit and queued driver notification are persisted in one transaction. Notification delivery/UI and full route geometry are not part of this phase. Existing terminal-status release logic frees the reservation.
 
 Migration 005 adds nullable requirements and override reason to dispatch assignments; existing records are retained. This is a portfolio prototype, not validated emergency dispatch software.
+
+### Phase 7 — route optimization and navigation support
+
+The detailed route is derived from the active dispatch, never client-provided coordinates. Dispatched and en-route cases travel to the emergency scene; transporting cases use the assigned operational hospital with valid coordinates. On-scene cases have no travel leg. Hospital selection itself is a separate upcoming phase.
+
+- The trusted, optional server-side OSRM Route endpoint returns a full GeoJSON route, maneuver steps and up to two alternatives. The fastest returned duration wins, with distance as tie-breaker; alternative summaries are displayed. This is not live-traffic or emergency-vehicle-specific routing.
+- No provider or provider failure produces a labelled illustrative approximation with **no road geometry or maneuver list**. An explicit no-road-route response returns 422 rather than fabricating road guidance. Simulated assignments never query the provider.
+- Only the assigned driver and admin/dispatcher can view and refresh the active route. GPS must be fresh, from the matching device/simulation mode, and the vehicle must still be dispatched. The server rechecks the active reservation, leg, destination and GPS snapshot under row locks before persisting. Provider calls happen outside the transaction.
+- GET /api/emergencies/:id/route returns the current detailed route (or a reason it is unavailable) and latest 20 historical estimate summaries. A new GPS capture, changed destination, invalid vehicle state or route older than 120 seconds invalidates its current guidance. POST /api/emergencies/:id/route/refresh accepts an empty body only and calculates/persists a route; refreshes are limited to one every 15 seconds per assignment/leg. Conflicting requests return 409 or 429.
+- Migration 006 adds nullable leg, context, steps and alternatives to route history while preserving Phase 6 estimates. The initial assignment estimate remains historical, not overwritten.
+- The emergency details view presents a route-shape drawing without external map tiles, estimates, alternative summaries, maneuver list and route history. Refresh is operator-triggered; passive current-route polling does not call OSRM. Continuous GPS tracking and adaptive rerouting are future work. No production routing instance, real patient coordinates or live traffic were used for tests; this is not a validated navigation system.
