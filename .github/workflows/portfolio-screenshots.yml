@@ -1,0 +1,37 @@
+name: Portfolio screenshots
+on:
+  push:
+    branches: [portfolio-screenshots]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MYSQL_ROOT_PASSWORD: ephemeral-screenshot-root
+      DB_PASSWORD: ephemeral-screenshot-db-password
+      JWT_SECRET: ephemeral-screenshot-signing-key-not-for-deployment
+      DEMO_ADMIN_PASSWORD: ephemeral-screenshot-demo-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: docker compose up -d --build --wait --wait-timeout 240
+      - run: docker compose exec -T backend npm run db:seed
+      - run: node scripts/smoke.mjs
+      - run: npm install --prefix "$RUNNER_TEMP/browser-test" --no-package-lock --no-audit --no-fund playwright-core@1.51.1
+      - name: Capture actual application
+        run: |
+          export PLAYWRIGHT_CORE="$RUNNER_TEMP/browser-test/node_modules/playwright-core"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          node scripts/capture-portfolio.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ambulance-dispatch-application-screenshots
+          path: screenshots/*.png
+          if-no-files-found: error
+          retention-days: 90
+      - if: always()
+        run: docker compose down -v
