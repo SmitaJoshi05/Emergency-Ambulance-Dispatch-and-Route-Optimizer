@@ -1,64 +1,8 @@
-# ======================
-# ROOT
-# ======================
+# Shared ignore rules live at the repository root.
+# Retain package-lock.json for reproducible installs.
 .env
 .env.*
 !.env.example
-
-# Logs
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# ======================
-# NODE (GLOBAL)
-# ======================
 node_modules/
-package-lock.json
-
-# ======================
-# FRONTEND (React)
-# ======================
-frontend/node_modules/
-frontend/build/
-frontend/.env*
-
-# ======================
-# BACKEND (Node/Express)
-# ======================
-backend/node_modules/
-backend/.env*
-backend/logs/
-backend/uploads/
-
-# ======================
-# TESTING
-# ======================
+build/
 coverage/
-
-# ======================
-# IDE / EDITOR
-# ======================
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# ======================
-# TEMP FILES
-# ======================
-tmp/
-temp/
-.cache/
-
-# ======================
-# OPTIONAL (uncomment if needed)
-# ======================
-# *.sqlite
-# *.db
