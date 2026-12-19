@@ -5,6 +5,12 @@ const db = require('./config/db');
 function createApp({ database = db } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  app.disable('etag');
+  app.use((req,res,next)=>{
+    res.set('X-Content-Type-Options','nosniff');
+    if(req.path.toLowerCase()==='/api'||req.path.toLowerCase().startsWith('/api/'))res.set('Cache-Control','no-store');
+    next();
+  });
   app.use(cors({ origin: config().origin, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.get('/health', async (req, res) => {

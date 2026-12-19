@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api as axios } from '../api';
-import { useAuth } from '../context/AuthContext';
+import { api } from '../api';
 
 const SEVERITY_OPTIONS = [
   { value: 'critical', label: 'Critical', color: '#C53030', bg: '#FFF5F5', border: '#FEB2B2' },
@@ -10,7 +9,6 @@ const SEVERITY_OPTIONS = [
 ];
 
 export default function CreateEmergency() {
-  const { token } = useAuth();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -59,14 +57,13 @@ export default function CreateEmergency() {
     if (!form.severity) return setError('Select an operator-assessed severity.');
     setLoading(true);
     try {
-      await axios.post(
-        `${process.env.REACT_APP_API_URL}/api/emergencies`,
+      await api.post(
+        '/api/emergencies',
         {
           ...form,
           latitude:  parseFloat(form.latitude),
           longitude: parseFloat(form.longitude),
-        },
-        { headers: { Authorization: `Bearer ${token}` } }
+        }
       );
       navigate('/emergencies');
     } catch (err) {
@@ -111,7 +108,7 @@ export default function CreateEmergency() {
       </div>
 
       <div style={styles.card}>
-        {error && <div style={styles.error}>{error}</div>}
+        {error && <div role="alert" style={styles.error}>{error}</div>}
 
         <form onSubmit={handleSubmit}>
           <div style={styles.group}>

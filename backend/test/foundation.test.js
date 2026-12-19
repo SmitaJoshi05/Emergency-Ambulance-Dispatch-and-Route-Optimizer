@@ -27,7 +27,11 @@ test('HTTP health, failure sanitization, validation and RBAC',async()=>{
     assert.equal((await fetch(base+'/health')).status,200);
     healthy=false;
     const bad=await fetch(base+'/health');assert.equal(bad.status,503);assert.equal((await bad.json()).error,undefined);
-    assert.equal((await fetch(base+'/api/emergencies')).status,401);
+    const unauth=await fetch(base+'/api/emergencies');
+    assert.equal(unauth.status,401);
+    assert.equal(unauth.headers.get('cache-control'),'no-store');
+    assert.equal(unauth.headers.get('x-content-type-options'),'nosniff');
+    assert.equal(unauth.headers.get('etag'),null);
     const legacy=jwt.sign({id:1,role:'admin'},process.env.JWT_SECRET);
     assert.equal((await fetch(base+'/api/emergencies',{headers:{Authorization:'Bearer '+legacy}})).status,401);
     assert.equal((await fetch(base+'/api/auth/refresh',{method:'POST',headers:{Origin:'https://evil.invalid'}})).status,403);

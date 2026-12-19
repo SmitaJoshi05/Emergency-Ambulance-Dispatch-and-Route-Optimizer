@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const baseURL=process.env.REACT_APP_API_URL || 'http://localhost:5000';
+const baseURL=import.meta.env.VITE_API_URL || 'http://localhost:5000';
 const auth=axios.create({baseURL,withCredentials:true});
 export const api=axios.create({baseURL,withCredentials:true});
 let current=null, pending=null;
