@@ -1,0 +1,64 @@
+name: Foundation checks
+on:
+  push:
+    paths: ['backend/**', 'frontend/**', '.github/workflows/phase2.yml']
+  pull_request:
+    paths: ['backend/**', 'frontend/**', '.github/workflows/phase2.yml']
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ephemeral-ci-root
+          MYSQL_DATABASE: ambulance_test
+          MYSQL_USER: ambulance_ci
+          MYSQL_PASSWORD: ephemeral-ci-password
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: ambulance_test
+      DB_USER: ambulance_ci
+      DB_PASSWORD: ephemeral-ci-password
+      JWT_SECRET: ephemeral-ci-signing-key-not-for-deployment
+      DEMO_ADMIN_PASSWORD: ephemeral-ci-demo-password
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run db:migrate
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - run: npm run db:seed
+      - run: node --test test/mysql.integration.js
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          REACT_APP_API_URL: http://localhost:5000

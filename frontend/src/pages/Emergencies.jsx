@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
@@ -25,7 +25,7 @@ export default function Emergencies() {
   const [filter, setFilter]           = useState('all');
   const [updating, setUpdating]       = useState(null);
 
-  const fetchEmergencies = async () => {
+  const fetchEmergencies = useCallback(async () => {
     try {
       const { data } = await axios.get(
         `${process.env.REACT_APP_API_URL}/api/emergencies`,
@@ -37,13 +37,13 @@ export default function Emergencies() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
     fetchEmergencies();
     const interval = setInterval(fetchEmergencies, 15000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchEmergencies]);
 
   const handleStatusChange = async (id, status) => {
     setUpdating(id);

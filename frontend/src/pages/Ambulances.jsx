@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 
@@ -16,7 +16,7 @@ export default function Ambulances() {
   const [filter, setFilter]         = useState('all');
   const [updating, setUpdating]     = useState(null);
 
-  const fetchAmbulances = async () => {
+  const fetchAmbulances = useCallback(async () => {
     try {
       const { data } = await axios.get(
         `${process.env.REACT_APP_API_URL}/api/ambulances`,
@@ -28,9 +28,9 @@ export default function Ambulances() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
-  useEffect(() => { fetchAmbulances(); }, []);
+  useEffect(() => { fetchAmbulances(); }, [fetchAmbulances]);
 
   const handleStatusChange = async (id, newStatus) => {
     setUpdating(id);
