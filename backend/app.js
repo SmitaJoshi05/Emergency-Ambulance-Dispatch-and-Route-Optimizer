@@ -5,7 +5,7 @@ const db = require('./config/db');
 function createApp({ database = db } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(cors({ origin: config().origin }));
+  app.use(cors({ origin: config().origin, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.get('/health', async (req, res) => {
     try {
@@ -15,7 +15,7 @@ function createApp({ database = db } = {}) {
       res.status(503).json({ status: 'ERROR', db: 'Unavailable' });
     }
   });
-  app.use('/api/auth', require('./routes/authRoutes'));
+  app.use('/api/auth', require('./routes/authRoutes')());
   app.use('/api/emergencies', require('./routes/emergencyRoutes'));
   app.use('/api/ambulances', require('./routes/ambulanceRoutes'));
   app.use((req, res) => res.status(404).json({ message: 'Not found' }));

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import axios from 'axios';
+import { api as axios } from '../api';
 import { useAuth } from '../context/AuthContext';
 
 const STATUS_STYLES = {
@@ -9,7 +9,7 @@ const STATUS_STYLES = {
 };
 
 export default function Ambulances() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [ambulances, setAmbulances] = useState([]);
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState('');
@@ -151,7 +151,7 @@ export default function Ambulances() {
               <div style={styles.meta}>
                 Last updated: {new Date(a.last_updated).toLocaleTimeString()}
               </div>
-              <select
+              {user?.role !== 'hospital_staff' && <select
                 style={styles.select}
                 value={a.status}
                 disabled={updating === a.id}
@@ -160,7 +160,7 @@ export default function Ambulances() {
                 <option value="available">Set available</option>
                 <option value="dispatched">Set dispatched</option>
                 <option value="maintenance">Set maintenance</option>
-              </select>
+              </select>}
             </div>
           ))}
         </div>

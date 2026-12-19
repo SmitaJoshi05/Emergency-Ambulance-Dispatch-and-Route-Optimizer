@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { api as axios } from '../api';
 import { useAuth } from '../context/AuthContext';
 
 const SEVERITY = {

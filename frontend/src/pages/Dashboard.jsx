@@ -84,9 +84,8 @@ export default function Dashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+  const handleLogout = async () => {
+    try { await logout(); navigate('/login'); } catch { alert('Could not sign out. Try again.'); }
   };
 
   return (
@@ -151,7 +150,8 @@ export default function Dashboard() {
         flexWrap: 'wrap'
       }}>
 
-        {['dispatcher','admin'].includes(user?.role) && (
+        <button onClick={() => navigate('/change-password')}>Change password</button>
+        {['dispatcher','admin','hospital_staff'].includes(user?.role) && (
           <button
             onClick={() => navigate('/emergencies')}
             style={{

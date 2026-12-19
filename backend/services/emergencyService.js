@@ -8,7 +8,7 @@ async function create(body,user){
   const emergency=await repo.create([user.id,patient_name||null,location_address||null,latitude,longitude,severity]);
   return {message:'Emergency created successfully',emergency};
 }
-async function active(){const emergencies=await repo.active();return {count:emergencies.length,emergencies};}
-async function byId(id){const item=await repo.byId(id);if(!item)fail(404,'Emergency not found');return item;}
-async function updateStatus(id,status){if(!['pending','dispatched','resolved'].includes(status))fail(400,'status must be pending, dispatched, or resolved'); await byId(id); await repo.updateStatus(id,status);return {message:"Emergency status updated to '"+status+"'"};}
+async function active(user){const emergencies=await repo.active(user);return {count:emergencies.length,emergencies};}
+async function byId(id,user){const item=await repo.byId(id,user);if(!item)fail(404,'Emergency not found');return item;}
+async function updateStatus(id,status,user){if(!['pending','dispatched','resolved'].includes(status))fail(400,'status must be pending, dispatched, or resolved'); await byId(id,user); await repo.updateStatus(id,status);return {message:"Emergency status updated to '"+status+"'"};}
 module.exports={create,active,byId,updateStatus};

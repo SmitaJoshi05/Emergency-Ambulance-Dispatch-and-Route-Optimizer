@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
-import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 
 const ROLE_REDIRECTS = {
@@ -11,7 +10,7 @@ const ROLE_REDIRECTS = {
 };
 
 export default function Login() {
-  const { login, user } = useAuth();
+  const { login, user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail]       = useState('');
@@ -20,19 +19,16 @@ export default function Login() {
   const [loading, setLoading]   = useState(false);
   const [showPw, setShowPw]     = useState(false);
 
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (authLoading) return <p>Loading...</p>;
+  if (user) return <Navigate to={user.must_change_password?'/change-password':'/dashboard'} replace />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const { data } = await axios.post(
-        `${process.env.REACT_APP_API_URL}/api/auth/login`,
-        { email, password }
-      );
-      login(data.user, data.token);
-      navigate(ROLE_REDIRECTS[data.user.role] || '/dashboard');
+      const data=await login(email,password);
+      navigate(data.user.must_change_password?'/change-password':(ROLE_REDIRECTS[data.user.role]||'/dashboard'));
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed. Try again.');
     } finally {

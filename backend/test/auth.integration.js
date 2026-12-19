@@ -1,0 +1,80 @@
+const {test,after}=require('node:test');
+const assert=require('node:assert/strict');
+const {sequelize,models:m}=require('../models');
+const {createApp}=require('../app');
+const pool=require('../config/db');
+const jwt=require('jsonwebtoken');
+after(async()=>{await pool.end();await sequelize.close();});
+test('session rotation, lockout, recovery, role and resource boundaries',async()=>{
+  const server=createApp().listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  const base='http://127.0.0.1:'+server.address().port;
+  const origin=process.env.CORS_ORIGIN||'http://localhost:3000';
+  async function request(path,opts={}){
+    const headers={'Content-Type':'application/json',Origin:origin,...opts.headers};
+    return fetch(base+'/api'+path,{...opts,headers,body:opts.body===undefined?undefined:JSON.stringify(opts.body)});
+  }
+  const login=(email,password=process.env.DEMO_ADMIN_PASSWORD)=>request('/auth/login',{method:'POST',body:{email,password}});
+  const bearer=token=>({Authorization:'Bearer '+token});
+  async function session(email,password){
+    const r=await login(email,password);assert.equal(r.status,200);
+    const cookie=r.headers.get('set-cookie');assert.match(cookie,/HttpOnly/i);assert.match(cookie,/SameSite=Strict/i);
+    const data=await r.json();assert.equal(data.refresh,undefined);
+    return {...data,cookie:cookie.split(';')[0]};
+  }
+  try{
+    const admin=await session('admin@demo.invalid');
+    const driver=await session('driver@demo.invalid');
+    const staff=await session('hospital_staff@demo.invalid');
+    const dispatcher=await session('dispatcher@demo.invalid');
+    assert.equal((await request('/auth/me',{headers:bearer(admin.token)})).status,200);
+    assert.equal((await request('/auth/register',{method:'POST',headers:bearer(driver.token),body:{}})).status,403);
+    assert.equal((await request('/emergencies',{method:'POST',headers:bearer(dispatcher.token),body:{latitude:91,longitude:0,severity:'critical'}})).status,400);
+    const fresh=await request('/auth/refresh',{method:'POST',headers:{Cookie:admin.cookie}});assert.equal(fresh.status,200);
+    const cookie=fresh.headers.get('set-cookie').split(';')[0];assert.notEqual(cookie,admin.cookie);
+    assert.equal((await request('/auth/refresh',{method:'POST',headers:{Cookie:admin.cookie}})).status,401);
+    const newToken=(await fresh.json()).token;
+    const forged=jwt.sign({id:admin.user.id,role:'admin'},process.env.JWT_SECRET);
+    assert.equal((await request('/auth/me',{headers:bearer(forged)})).status,401);
+    const a=await m.ambulances.findOne({where:{vehicle_number:'DEMO-001'}});
+    const h=await m.hospitals.findOne({where:{name:'Demo Hospital'}});
+    const other=await m.ambulances.create({vehicle_number:'PHASE3-OTHER'});
+    const e=await m.emergencies.create({created_by:admin.user.id,latitude:0,longitude:0,severity:'low',status:'dispatched',assigned_ambulance_id:a.id,assigned_hospital_id:h.id});
+    const unrelated=await m.emergencies.create({created_by:admin.user.id,latitude:1,longitude:1,severity:'medium',status:'pending'});
+    assert.equal((await request('/emergencies/'+e.id,{headers:bearer(driver.token)})).status,200);
+    assert.equal((await request('/emergencies/'+unrelated.id,{headers:bearer(driver.token)})).status,404);
+    assert.equal((await request('/emergencies/'+unrelated.id,{headers:bearer(staff.token)})).status,404);
+    const listing=await request('/emergencies',{headers:bearer(staff.token)});assert.equal(listing.status,200);
+    const ids=(await listing.json()).emergencies.map(v=>v.id);assert.ok(ids.includes(e.id));assert.ok(!ids.includes(unrelated.id));
+    assert.equal((await request('/ambulances/'+other.id,{headers:bearer(driver.token)})).status,403);
+    assert.equal((await request('/ambulances/'+other.id+'/location',{method:'PATCH',headers:bearer(driver.token),body:{latitude:0,longitude:0}})).status,403);
+    const hospAmb=await request('/ambulances',{headers:bearer(staff.token)});assert.equal(hospAmb.status,200);assert.ok(!(await hospAmb.json()).ambulances.some(x=>x.id===other.id));
+    for(let i=0;i<5;i++)assert.equal((await login('driver@demo.invalid','incorrect-password')).status,401);
+    assert.equal((await login('driver@demo.invalid')).status,401);
+    const locked=await m.users.findByPk(driver.user.id);assert.ok(new Date(locked.locked_until)>new Date());
+    const temp='temporary-password-123';
+    assert.equal((await request('/auth/users/'+driver.user.id+'/password-reset',{method:'POST',headers:bearer(newToken),body:{adminPassword:process.env.DEMO_ADMIN_PASSWORD,temporaryPassword:temp}})).status,204);
+    assert.equal((await request('/auth/me',{headers:bearer(driver.token)})).status,401);
+    const recovery=await session('driver@demo.invalid',temp);assert.equal(recovery.user.must_change_password,true);
+    assert.equal((await request('/ambulances/'+a.id,{headers:bearer(recovery.token)})).status,403);
+    assert.equal((await request('/auth/password/change',{method:'POST',headers:bearer(recovery.token),body:{currentPassword:temp,newPassword:'recovered-password-123'}})).status,204);
+    assert.equal((await request('/auth/me',{headers:bearer(recovery.token)})).status,401);
+    const restored=await session('driver@demo.invalid','recovered-password-123');assert.equal(restored.user.must_change_password,false);
+    const created=await request('/auth/register',{method:'POST',headers:bearer(newToken),body:{name:'New hospital staff',email:'newstaff@demo.invalid',password:'temporary-password-456',role:'hospital_staff',hospital_id:h.id}});
+    assert.equal(created.status,201);
+    const newStaff=await session('newstaff@demo.invalid','temporary-password-456');
+    assert.equal(newStaff.user.must_change_password,true);
+    assert.equal((await request('/emergencies',{headers:bearer(newStaff.token)})).status,403);
+    await m.users.update({account_status:'disabled'},{where:{id:restored.user.id}});
+    assert.equal((await request('/auth/me',{headers:bearer(restored.token)})).status,401);
+    const dispatcherSid=jwt.decode(dispatcher.token).sid;
+    await m.auth_sessions.update({expires_at:new Date(Date.now()-1000)},{where:{id:dispatcherSid}});
+    assert.equal((await request('/auth/me',{headers:bearer(dispatcher.token)})).status,401);
+    assert.equal((await request('/auth/logout',{method:'POST',headers:{Cookie:cookie}})).status,204);
+    assert.equal((await request('/auth/me',{headers:bearer(newToken)})).status,401);
+    assert.ok(await m.audit_logs.count({where:{action:'login',outcome:'failure'}})>=5);
+    assert.ok(await m.audit_logs.count({where:{action:'password_reset',outcome:'success'}})>=1);
+    const registered=await request('/auth/register',{method:'POST',headers:bearer(dispatcher.token),body:{name:'Test',email:'another@demo.invalid',password:'long-enough-password',role:'admin'}});
+    assert.equal(registered.status,401);
+  }finally{await new Promise(resolve=>server.close(resolve));}
+});

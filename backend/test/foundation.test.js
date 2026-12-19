@@ -8,7 +8,7 @@ const {createApp}=require('../app');
 const jwt=require('jsonwebtoken');
 after(async()=>{await db.end();await sequelize.close();});
 test('all schema models exist and active resources have unique constraints',()=>{
-  assert.equal(Object.keys(models).length,12);
+  assert.equal(Object.keys(models).length,14);
   for(const key of ['ambulance_id','emergency_id']) assert.equal(models.active_dispatches.rawAttributes[key].unique,true);
   assert.equal(models.active_dispatches.primaryKeyAttribute,'assignment_id');
 });
@@ -27,12 +27,22 @@ test('HTTP health, failure sanitization, validation and RBAC',async()=>{
     healthy=false;
     const bad=await fetch(base+'/health');assert.equal(bad.status,503);assert.equal((await bad.json()).error,undefined);
     assert.equal((await fetch(base+'/api/emergencies')).status,401);
-    const driver=jwt.sign({id:1,role:'driver'},process.env.JWT_SECRET);
-    assert.equal((await fetch(base+'/api/emergencies',{headers:{Authorization:'Bearer '+driver}})).status,403);
-    const dispatcher=jwt.sign({id:1,role:'dispatcher'},process.env.JWT_SECRET);
-    const invalid=await fetch(base+'/api/emergencies',{method:'POST',headers:{Authorization:'Bearer '+dispatcher,'Content-Type':'application/json'},body:JSON.stringify({latitude:91,longitude:0,severity:'critical'})});
-    assert.equal(invalid.status,400);
+    const legacy=jwt.sign({id:1,role:'admin'},process.env.JWT_SECRET);
+    assert.equal((await fetch(base+'/api/emergencies',{headers:{Authorization:'Bearer '+legacy}})).status,401);
+    assert.equal((await fetch(base+'/api/auth/refresh',{method:'POST',headers:{Origin:'https://evil.invalid'}})).status,403);
     const malformed=await fetch(base+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:'{'});
     assert.equal(malformed.status,400);
   }finally{await new Promise(resolve=>server.close(resolve));}
+});
+
+test('access tokens require issuer, audience, algorithm and access claims',()=>{
+  const t=require('../services/tokenService');
+  const id='a2f1b1ab-7254-4e8f-a133-2d49c43b3600';
+  const signed=t.sign(42,id);
+  assert.deepEqual(t.verify(signed),{id:42,sid:id});
+  assert.throws(()=>t.verify(jwt.sign({sid:id,typ:'access'},process.env.JWT_SECRET,{subject:'42',issuer:'bad',audience:'ambulance-dispatch-web',expiresIn:900})));
+  assert.throws(()=>t.verify(jwt.sign({sid:id,typ:'access'},process.env.JWT_SECRET,{subject:'42',issuer:'ambulance-dispatch-api',audience:'ambulance-dispatch-web',expiresIn:-1})));
+  const r=t.refreshToken(id),next=t.refreshToken(id);assert.notEqual(r,next);
+  assert.equal(t.tokenId(r),id);assert.equal(t.matches(t.digest(r),r),true);assert.equal(t.matches(t.digest(r),next),false);
+  assert.equal(require('../services/authService').strongPassword('x'.repeat(73)),false);
 });

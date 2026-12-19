@@ -43,3 +43,26 @@ Previously tracked backend environment configuration and dependencies have been 
 Run `npm test` inside backend for model and HTTP foundation tests. The Foundation checks workflow runs migration and seed twice on an isolated MySQL service and executes `node --test test/mysql.integration.js`, covering legacy API behavior and assignment constraints. It must pass before this foundation is considered database-verified.
 
 Phase 3 will introduce improved session and authentication management; broader role and record-level controls, lifecycle enforcement and audit event writers are not yet complete.
+
+## Phase 3 — authentication and authorization
+
+Login issues a 15-minute HS256 access JWT with fixed issuer/audience and a server-side session ID. The browser keeps the access token in memory only. The seven-day absolute refresh session uses a random opaque token in an HttpOnly, SameSite=Strict cookie scoped to `/api/auth`; the database stores only a SHA-256 hash. Refresh rotates the token atomically; a superseded token is rejected. Logout, password change, and admin password reset revoke affected server-side sessions. Protected requests check session status and the user's current role/status in MySQL. Production sets the cookie Secure automatically; deploy frontend and API on the same site over HTTPS and set CORS_ORIGIN to the exact frontend origin. Local HTTP is for isolated development only.
+
+Phase 3 adds migration 002 (auth_sessions, hospital_staff_assignments and users.must_change_password). Existing migration 001 remains unchanged. Existing access JWTs are intentionally invalid; sign in again. Passwords are bcrypt-hashed (cost 12 for new/reset passwords), minimum 12 characters, maximum 72 UTF-8 bytes. Five failed attempts lock an account for 15 minutes, with generic login errors. IP-based throttling runs in process with bounded memory; for multiple instances deploy a shared rate-limiting store and configure trusted proxy topology explicitly (the app does not trust forwarded IP headers by default). Rotate old keys and credentials. Audit logs contain action, actor, target, outcome, timestamp; never raw passwords or tokens.
+
+| Endpoint | Method | Access |
+|---|---|---|
+| /api/auth/login | POST | public, throttled |
+| /api/auth/refresh | POST | refresh cookie, origin checks |
+| /api/auth/logout | POST | refresh cookie, origin checks |
+| /api/auth/me | GET | authenticated |
+| /api/auth/register | POST | administrator |
+| /api/auth/password/change | POST | authenticated, including temporary password |
+| /api/auth/users/:id/password-reset | POST | administrator reauthentication |
+
+Register with name, email, password, role and (for hospital_staff only) numeric hospital_id. New users must change their temporary password before accessing protected resources. Admin recovery requires adminPassword and temporaryPassword; communicate the temporary password through an approved separate channel. Password change expects currentPassword and newPassword. Recovery revokes all target sessions and clears the lockout, but does not enable disabled accounts. There is no public email reset or MFA in this phase. Admin recovery and registration are API operations; the browser has a password-change page.
+
+Drivers see only emergencies assigned to their own ambulance and may access/update their own vehicle. Hospital staff sees only emergencies assigned to its mapped hospital and ambulances assigned to dispatched emergencies at that hospital. Unmapped staff receives no records. Admin and dispatcher retain operational access. This scope is enforced on the backend; resource-assignment administration and clinical data minimization are later phases.
+
+The refresh cookie is same-site and shared across tabs; concurrent cross-tab refresh may require reauthentication if a stale refresh is rejected. No refresh grace window is used. Expired session-retention cleanup and multi-instance throttling are deployment follow-ups. Integration tests run against a fresh isolated MySQL database using `node --test test/auth.integration.js` after migration, seed and Phase 2 integration.
+
