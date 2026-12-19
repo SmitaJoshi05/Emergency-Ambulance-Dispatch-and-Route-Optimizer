@@ -26,6 +26,12 @@ async function edit(id,data,user){return tx(async c=>{
   const h=await lockHospital(c,id);
   await c.execute('UPDATE hospitals SET name=?,address=?,latitude=?,longitude=?,operational=? WHERE id=?',[data.name,data.address,data.latitude,data.longitude,data.operational,id]);
   if(Boolean(h.operational)!==data.operational||Number(h.latitude)!==data.latitude||Number(h.longitude)!==data.longitude)await c.execute('UPDATE hospital_capacity SET verified_at=NULL,verified_by=NULL WHERE hospital_id=?',[id]);
+  if(h.operational&&!data.operational){
+    const notifications=require('./notificationRepository');
+    const [affected]=await c.execute("SELECT e.id,a.driver_id FROM emergencies e LEFT JOIN ambulances a ON a.id=e.assigned_ambulance_id WHERE e.assigned_hospital_id=? AND e.status IN ('dispatched','en_route','on_scene','transporting')",[id]);
+    const ops=await notifications.operators(c);
+    for(const e of affected)await notifications.send(c,[...ops,e.driver_id],{type:'hospital_unavailable',message:'Assigned hospital unavailable for case #'+e.id+'; operator review required',priority:'urgent',emergency_id:e.id});
+  }
   await audit(c,user,'hospital_updated','hospital',id);return {id};
 });}
 async function verify(id,data,user){return tx(async c=>{
@@ -95,7 +101,11 @@ async function select(id,r,user){
     await c.execute('UPDATE emergencies SET assigned_hospital_id=?,updated_at=UTC_TIMESTAMP() WHERE id=?',[h.id,id]);
     await historyEvent(c,{emergency_id:id,hospital_id:h.id,resource_kind:r.resource_kind},user,'selected',r.override_reason??null,h);
     await audit(c,user,'hospital_selected','emergency',id);
-    await c.execute("INSERT INTO notifications(recipient_id,type,message) SELECT s.user_id,'hospital_incoming',? FROM hospital_staff_assignments s JOIN users u ON u.id=s.user_id WHERE s.hospital_id=? AND u.account_status='active'",['Incoming case #'+id+'; operator-selected '+r.resource_kind+' reservation'+(now.simulation?' (simulation)':''),h.id]);
+    await c.execute("INSERT INTO notifications(recipient_id,type,message,emergency_id) SELECT s.user_id,'hospital_incoming',?,? FROM hospital_staff_assignments s JOIN users u ON u.id=s.user_id WHERE s.hospital_id=? AND u.account_status='active'",['Incoming case #'+id+'; operator-selected '+r.resource_kind+' reservation'+(now.simulation?' (simulation)':''),id,h.id]);
+    const notifications=require('./notificationRepository');
+    if(now.e.assigned_hospital_id&&now.e.assigned_hospital_id!==h.id)await notifications.send(c,await notifications.staff(c,now.e.assigned_hospital_id),{type:'hospital_reassigned',message:'Case #'+id+' is no longer assigned to your hospital',priority:'warning',emergency_id:id});
+    const [[driver]]=await c.execute('SELECT driver_id FROM ambulances WHERE id=?',[now.d.ambulance_id]);
+    await notifications.send(c,[driver?.driver_id],{type:'hospital_destination',message:'Hospital destination updated for case #'+id,emergency_id:id});
     return {emergency:await emergency.byId(id,user,c),hospital:summarize({candidates:[h]},r.resource_kind).candidates[0]};
   });
 }

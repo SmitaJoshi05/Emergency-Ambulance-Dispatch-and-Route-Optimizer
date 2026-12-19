@@ -1,0 +1,65 @@
+const {test,after}=require('node:test');
+const assert=require('node:assert/strict');
+const {sequelize,models:m}=require('../models');
+const {createApp}=require('../app');
+const pool=require('../config/db');
+const bcrypt=require('bcryptjs');
+after(async()=>{await pool.end();await sequelize.close();});
+test('breakdown recovery, notifications isolation, capacity retention and concurrent replacement',async()=>{
+  delete process.env.ROUTING_BASE_URL;
+  const server=createApp().listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+  const base='http://127.0.0.1:'+server.address().port+'/api';
+  async function login(email){const r=await fetch(base+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:process.env.DEMO_ADMIN_PASSWORD})});assert.equal(r.status,200);return (await r.json()).token;}
+  async function call(path,token,body,method='POST'){const r=await fetch(base+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:await r.json(),cache:r.headers.get('cache-control')};}
+  try{
+    const admin=await login('admin@demo.invalid'),adminUser=await m.users.findOne({where:{email:'admin@demo.invalid'}});
+    const hash=await bcrypt.hash(process.env.DEMO_ADMIN_PASSWORD,12);
+    const users=await Promise.all([1,2,3].map(i=>m.users.create({name:'Phase 10 driver '+i,email:'phase10driver'+i+'@demo.invalid',role:'driver',password:hash})));
+    const [oldToken,newToken,otherToken]=await Promise.all(users.map(u=>login(u.email)));
+    const now=new Date();
+    const makeVehicle=(i,type,status)=>m.ambulances.create({vehicle_number:'PHASE10-TEST-0'+i,driver_id:users[i-1].id,status,vehicle_type:type,has_oxygen:true,has_ventilator:true,capabilities_verified_at:now,latitude:0,longitude:i*.01,gps_captured_at:now,gps_updated_at:now,location_source:'device'});
+    const [old,replacement]=await Promise.all([makeVehicle(1,'critical_care','dispatched'),makeVehicle(2,'critical_care','available'),makeVehicle(3,'basic','available')]);
+    const hospital=await m.hospitals.create({name:'Phase 10 synthetic hospital',latitude:0,longitude:.05,operational:true});
+    await m.hospital_capacity.create({hospital_id:hospital.id,er_available:1,verified_at:now,verified_by:adminUser.id});
+    const e=await m.emergencies.create({created_by:adminUser.id,latitude:0,longitude:0,severity:'critical',status:'en_route',assigned_ambulance_id:old.id,assigned_hospital_id:hospital.id});
+    const r={vehicle_type:'critical_care',has_oxygen:true,has_defibrillator:false,has_ventilator:true,simulation:false};
+    const d=await m.dispatch_assignments.create({emergency_id:e.id,ambulance_id:old.id,assigned_by:adminUser.id,requirements:r});
+    await m.active_dispatches.create({assignment_id:d.id,emergency_id:e.id,ambulance_id:old.id});
+    await m.hospital_reservations.create({emergency_id:e.id,hospital_id:hospital.id,resource_kind:'er',reserved_by:adminUser.id});
+    const path='/operations/'+e.id+'/replacement';
+    assert.equal((await call(path+'/preview',admin,{})).status,409);
+    assert.equal((await call('/ambulances/'+old.id+'/status',oldToken,{status:'breakdown',reason:'Synthetic breakdown'},'PATCH')).status,200);
+    assert.equal((await call('/operations/exceptions',oldToken,undefined,'GET')).status,403);
+    const q=await call('/operations/exceptions',admin,undefined,'GET');assert.equal(q.status,200,JSON.stringify(q));const issue=q.data.cases.find(x=>x.id===e.id);assert.equal(issue.recoverable,true);assert.ok(issue.issues.includes('ambulance_breakdown'));
+    const alert=await m.notifications.findOne({where:{recipient_id:adminUser.id,emergency_id:e.id,type:'ambulance_breakdown'}});assert.ok(alert);
+    assert.equal((await call('/notifications/'+alert.id+'/read',otherToken,{},'PATCH')).status,404);
+    const inbox=await call('/notifications',admin,undefined,'GET');assert.equal(inbox.cache,'no-store');assert.ok(inbox.data.notifications.some(n=>n.id===alert.id));
+    assert.equal((await call('/notifications/'+alert.id+'/read',admin,{},'PATCH')).status,200);
+    assert.equal((await call('/notifications/'+alert.id+'/read',admin,{},'PATCH')).status,200);
+    assert.ok((await m.notifications.findByPk(alert.id)).read_at);
+    const preview=await call(path+'/preview',admin,{});assert.equal(preview.status,200,JSON.stringify(preview));assert.deepEqual(preview.data.candidates.map(x=>x.id),[replacement.id]);
+    const payload={ambulance_id:replacement.id,reason:'Synthetic recovery',allow_approximate:true};
+    assert.equal((await call(path,oldToken,payload)).status,403);
+    assert.equal((await call(path,admin,{...payload,allow_approximate:false})).status,409);
+    const results=await Promise.all([call(path,admin,payload),call(path,admin,payload)]);
+    assert.deepEqual(results.map(x=>x.status).sort(),[201,409],JSON.stringify(results));
+    const won=results.find(x=>x.status===201).data;
+    assert.equal(won.replaced_assignment_id,d.id);assert.equal(won.emergency.status,'dispatched');assert.equal(won.emergency.assigned_ambulance_id,replacement.id);
+    assert.ok((await m.dispatch_assignments.findByPk(d.id)).released_at);
+    assert.equal((await m.ambulances.findByPk(old.id)).status,'breakdown');
+    assert.equal(await m.active_dispatches.count({where:{emergency_id:e.id}}),1);
+    assert.equal(await m.hospital_reservations.count({where:{emergency_id:e.id}}),1);
+    assert.equal((await call('/emergencies/'+e.id,oldToken,undefined,'GET')).status,404);
+    assert.equal((await call('/emergencies/'+e.id,newToken,undefined,'GET')).status,200);
+    const newInbox=await call('/notifications',newToken,undefined,'GET');assert.ok(newInbox.data.notifications.some(n=>n.type==='dispatch_replacement'&&n.emergency_id===e.id));
+    assert.equal((await call('/notifications/read-all',newToken,{},'PATCH')).status,200);
+    assert.equal((await call('/notifications',newToken,undefined,'GET')).data.unread_count,0);
+    assert.equal((await call('/emergencies/'+e.id+'/status',newToken,{status:'en_route'},'PATCH')).status,200);
+    assert.equal((await call('/emergencies/'+e.id+'/status',newToken,{status:'on_scene'},'PATCH')).status,200);
+    assert.equal((await call('/ambulances/'+replacement.id+'/status',newToken,{status:'breakdown',reason:'Synthetic on-scene breakdown'},'PATCH')).status,200);
+    assert.equal((await call(path+'/preview',admin,{})).status,409);
+    assert.equal((await call('/operations/exceptions',admin,undefined,'GET')).data.cases.find(x=>x.id===e.id).recoverable,false);
+    assert.equal((await call('/emergencies/'+e.id+'/status',admin,{status:'cancelled',reason:'Synthetic test closure'},'PATCH')).status,200);
+    assert.equal(await m.hospital_reservations.count({where:{emergency_id:e.id}}),0);
+  }finally{await new Promise(resolve=>server.close(resolve));}
+});

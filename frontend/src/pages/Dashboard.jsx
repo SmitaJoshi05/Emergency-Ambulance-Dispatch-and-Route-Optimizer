@@ -70,6 +70,7 @@
 //   );
 // }
 
+import NotificationLink from '../components/NotificationLink';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
@@ -152,6 +153,8 @@ export default function Dashboard() {
 
         <button onClick={() => navigate('/change-password')}>Change password</button>
         <button onClick={() => navigate('/tracking')}>Fleet tracking</button>
+        <NotificationLink />
+        {['admin','dispatcher'].includes(user?.role)&&<button onClick={()=>navigate('/operations')}>Operational exceptions</button>}
         {['admin','dispatcher','hospital_staff'].includes(user?.role)&&<button onClick={()=>navigate('/hospitals')}>Hospitals</button>}
         {['dispatcher','admin','hospital_staff','driver'].includes(user?.role) && (
           <button

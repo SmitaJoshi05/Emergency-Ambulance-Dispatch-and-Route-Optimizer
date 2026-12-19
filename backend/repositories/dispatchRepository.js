@@ -38,7 +38,7 @@ async function assign(id,r,user){
     await c.execute("INSERT INTO ambulance_status_history(ambulance_id,previous_status,new_status,actor_id,reason) VALUES (?,'available','dispatched',?,'Confirmed dispatch')",[a.id,user.id]);
     await c.execute('INSERT INTO route_history(assignment_id,provider,estimate_type,eta_seconds,distance_meters) VALUES (?,?,?,?,?)',[assignmentId,a.provider,a.estimate_type,a.eta_seconds,a.distance_meters]);
     await c.execute("INSERT INTO audit_logs(actor_id,action,resource_type,resource_id,outcome) VALUES (?,'dispatch_confirmed','dispatch_assignment',?,'success')",[user.id,String(assignmentId)]);
-    await c.execute("INSERT INTO notifications(recipient_id,type,message) VALUES (?,'dispatch_assigned',?)",[driver&&vehicle.driver_id,'New dispatch assignment #'+assignmentId+' for emergency #'+id+(simulation?' (simulation)':'')]);
+    await c.execute("INSERT INTO notifications(recipient_id,type,message,emergency_id) VALUES (?,'dispatch_assigned',?,?)",[driver&&vehicle.driver_id,'New dispatch assignment #'+assignmentId+' for emergency #'+id+(simulation?' (simulation)':''),id]);
     const emergency=await emergencyRepo.byId(id,user,c);
     await c.commit();
     return {emergency,assignment_id:assignmentId,candidate:planner.present({candidates:[a]}).candidates[0]};

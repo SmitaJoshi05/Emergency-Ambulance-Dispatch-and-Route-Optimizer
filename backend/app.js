@@ -19,6 +19,8 @@ function createApp({ database = db } = {}) {
   app.use('/api/emergencies', require('./routes/emergencyRoutes'));
   app.use('/api/ambulances', require('./routes/ambulanceRoutes'));
   app.use('/api/hospitals', require('./routes/hospitalRoutes'));
+  app.use('/api/notifications', require('./routes/notificationRoutes'));
+  app.use('/api/operations', require('./routes/operationRoutes'));
   app.use('/api/tracking', require('./routes/trackingRoutes'));
   app.use((req, res) => res.status(404).json({ message: 'Not found' }));
   app.use((err, req, res, next) => {

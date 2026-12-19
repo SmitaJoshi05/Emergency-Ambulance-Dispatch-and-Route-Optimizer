@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import HospitalSelection from '../components/HospitalSelection';
 import RoutePanel from '../components/RoutePanel';
@@ -16,6 +16,7 @@ const fmt=value=>value?new Date(value).toLocaleString():'—';
 export default function Emergencies(){
   const {user}=useAuth();
   const navigate=useNavigate();
+  const location=useLocation();
   const canCreate=['admin','dispatcher'].includes(user?.role);
   const [filters,setFilters]=useState({status:'active',severity:'all',sort:'priority',page:1,limit:20,q:''});
   const [search,setSearch]=useState('');
@@ -44,6 +45,13 @@ export default function Emergencies(){
     return()=>{clearInterval(timer);controller.abort();};
   },[fetchRows]);
   const filter=(key,value)=>setFilters(prev=>({...prev,[key]:value,page:1}));
+  useEffect(()=>{
+    if(!location.state?.caseId)return;
+    const c=new AbortController();
+    setHistoryLoading(true);
+    api.get('/api/emergencies/'+location.state.caseId,{signal:c.signal}).then(async ({data})=>{if(c.signal.aborted)return;setSelected(data.emergency??data);const h=await api.get('/api/emergencies/'+location.state.caseId+'/history',{signal:c.signal});if(!c.signal.aborted)setHistory(h.data.history);}).catch(e=>{if(!c.signal.aborted)setError(e.response?.data?.message||'Case unavailable');}).finally(()=>{if(!c.signal.aborted)setHistoryLoading(false);});
+    return()=>c.abort();
+  },[location.state?.caseId]);
   async function detail(row){
     setSelected(row);setHistory([]);setNext('');setReason('');setDetailError('');setHistoryLoading(true);
     try{const {data}=await api.get('/api/emergencies/'+row.id+'/history');setHistory(data.history);}

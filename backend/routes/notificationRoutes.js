@@ -1,0 +1,10 @@
+const router=require('express').Router();
+const {protect}=require('../middleware/authMiddleware');
+const {fail}=require('../services/errors');
+const repo=require('../repositories/notificationRepository');
+const empty=(req,res,next)=>{if(req.body!==undefined&&(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||Object.keys(req.body).length))fail(400,'Empty request body required');next();};
+router.use(protect,(req,res,next)=>{res.set('Cache-Control','no-store');next();});
+router.get('/',async(req,res)=>res.json(await repo.list(req.user,repo.query(req.query))));
+router.patch('/read-all',empty,async(req,res)=>res.json(await repo.readAll(req.user)));
+router.patch('/:id/read',empty,async(req,res)=>res.json(await repo.read(req.user,req.params.id)));
+module.exports=router;

@@ -92,6 +92,7 @@ async function updateStatus(id,{status,reason},user){
       }
     }
     await historyEvent(c,id,e.status,status,user,reason);
+    await require('./notificationRepository').caseStatus(c,e,status,user);
     return byId(id,user,c);
   });
 }

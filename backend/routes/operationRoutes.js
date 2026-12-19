@@ -1,0 +1,11 @@
+const router=require('express').Router();
+const {protect,authorize}=require('../middleware/authMiddleware');
+const {fail}=require('../services/errors');
+const {positiveId}=require('../services/emergencyPolicy');
+const recovery=require('../repositories/recoveryRepository');
+const policy=require('../services/recoveryPolicy');
+router.use(protect,authorize('admin','dispatcher'),(req,res,next)=>{res.set('Cache-Control','no-store');next();});
+router.get('/exceptions',async(req,res)=>res.json(await recovery.queue()));
+router.post('/:id/replacement/preview',async(req,res)=>{if(req.body!==undefined&&(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||Object.keys(req.body).length))fail(400,'Empty request body required');res.json(await recovery.preview(positiveId(req.params.id)));});
+router.post('/:id/replacement',async(req,res)=>res.status(201).json(await recovery.replace(positiveId(req.params.id),policy.input(req.body),req.user)));
+module.exports=router;

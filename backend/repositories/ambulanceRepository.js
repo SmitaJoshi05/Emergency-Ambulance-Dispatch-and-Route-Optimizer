@@ -108,7 +108,9 @@ async function status(id,body,user){
       if(!d)fail(409,'Assign a ready driver before marking available');
     }
     await c.execute('UPDATE ambulances SET status=?,status_reason=?,last_updated=UTC_TIMESTAMP() WHERE id=?',[body.status,body.reason,id]);
-    await event(c,id,user,a.status,body.status,body.reason);return get(c,id,user);
+    await event(c,id,user,a.status,body.status,body.reason);
+    if(assigned&&body.status==='breakdown'){const [[d]]=await c.execute('SELECT emergency_id FROM active_dispatches WHERE ambulance_id=?',[id]);const notifications=require('./notificationRepository');if(d)await notifications.send(c,await notifications.operators(c),{type:'ambulance_breakdown',message:'Breakdown reported for active case #'+d.emergency_id+'; operator review required',priority:'urgent',emergency_id:d.emergency_id});}
+    return get(c,id,user);
   });
 }
 async function location(id,data,user){
