@@ -53,6 +53,7 @@ jobs:
       - run: node --test test/mysql.integration.js
       - run: node --test test/emergency.integration.js
       - run: node --test test/ambulance.integration.js
+      - run: node --test test/dispatch.integration.js
       - run: node --test test/auth.integration.js
   frontend:
     runs-on: ubuntu-latest

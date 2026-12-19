@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import DispatchPanel from '../components/DispatchPanel';
 import { useAuth } from '../context/AuthContext';
 
 const states=['pending','dispatched','en_route','on_scene','transporting','resolved','cancelled'];
@@ -95,8 +96,9 @@ export default function Emergencies(){
       <p><strong>Status:</strong> {label(selected.status)} · <strong>Ambulance:</strong> {selected.ambulance_number||'Not assigned'} · <strong>Hospital:</strong> {selected.hospital_name||'Not assigned'}</p>
       {selected.description&&<p>{selected.description}</p>}
       {detailError&&<p role="alert" style={{color:'#b91c1c'}}>{detailError}</p>}
+      {canCreate&&selected.assignment_ready&&<DispatchPanel key={selected.id} id={selected.id} onBusy={setBusy} onAssigned={async row=>{await fetchRows();await detail(row);}}/>}
       {selected.allowed_transitions?.length>0&&<form onSubmit={update} style={{display:'grid',gap:8,maxWidth:500}}>
-        <label>Next status <select style={btn} value={next} required onChange={e=>setNext(e.target.value)}><option value="">Select status</option>{selected.allowed_transitions.map(s=><option key={s} value={s}>{label(s)}</option>)}</select></label>
+        <label>Next status <select style={btn} value={next} required onChange={e=>setNext(e.target.value)}><option value="">Select status</option>{selected.allowed_transitions.filter(s=>s!=='dispatched').map(s=><option key={s} value={s}>{label(s)}</option>)}</select></label>
         <label>Operational note {next==='cancelled'?'(required)':'(optional)'}<textarea style={{width:'100%',boxSizing:'border-box'}} maxLength={500} rows={2} value={reason} required={next==='cancelled'} onChange={e=>setReason(e.target.value)}/></label>
         <button style={btn} disabled={busy||!next}>Update status</button>
       </form>}

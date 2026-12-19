@@ -103,3 +103,16 @@ API:
 - GET /api/ambulances/:id/history — fleet operator or current driver, latest 100 status and location history records; a driver sees only location reports they submitted. Hospital staff sees current incoming ambulance details only, not history.
 
 Browser fleet page supports registration, capability updates, driver assignment, status reasons, opt-in demo location, browser geolocation, history, scoped inventory and filters. It is not continuous GPS tracking; Phase 8 will implement live tracking. Demo vehicles must be assessed/updated by an operator before they become eligible. Location and capability reporting are synthetic in tests. Phase 5 integration uses a separate mock vehicle and driver and verifies eligible/ineligible states, real MySQL uniqueness, breakdown preservation, release, maintenance and recovery. Production needs retention/privacy review and trusted location ingestion.
+
+### Phase 6 — operator-confirmed dispatch
+
+From a pending emergency, an admin or dispatcher can specify the exact vehicle type (or any) and required equipment, preview eligible vehicles, and confirm the recommended or manually chosen candidate. Manual selection requires a reason. Requirements are operator-entered, not inferred from severity or a clinical assessment.
+
+- Fresh device GPS, a ready driver, verified vehicle capabilities, availability and no active assignment are required.
+- Up to ten nearest eligible vehicles are shortlisted by Haversine distance, then ranked by road-network estimated duration, distance and ID. This is a bounded shortlist, not a guarantee of fleet-wide optimality.
+- Set server-side `ROUTING_BASE_URL` to a trusted OSRM instance to enable its driving table API. It receives emergency and shortlisted vehicle coordinates only; use a self-hosted or otherwise explicitly approved provider for sensitive locations. No public endpoint is configured by default. No real-time traffic data is included.
+- If the provider is unconfigured or fails, the entire shortlist uses a clearly marked approximation (straight-line × 1.3 at an illustrative 30 km/h). Unreachable results from a valid road matrix are excluded. Simulation considers simulated-location vehicles only, never calls external routing, and uses labelled simulated estimates. All non-road estimates require explicit operator confirmation.
+- `POST /api/emergencies/:id/dispatch/preview` accepts `vehicle_type`, optional boolean `has_oxygen`, `has_defibrillator`, `has_ventilator`, and `simulation`. `POST /api/emergencies/:id/dispatch` accepts those same fields plus `mode` (automatic/manual), confirmed `ambulance_id`, optional `allow_approximate`, and mandatory `override_reason` for manual mode. The server recomputes estimates and checks eligibility under locks before committing; conflicts return 409 and require a refreshed preview.
+- Assignment, active reservation, emergency/fleet status, history, audit and queued driver notification are persisted in one transaction. Notification delivery/UI and full route geometry are not part of this phase. Existing terminal-status release logic frees the reservation.
+
+Migration 005 adds nullable requirements and override reason to dispatch assignments; existing records are retained. This is a portfolio prototype, not validated emergency dispatch software.

@@ -44,6 +44,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
       CORS_ORIGIN: http://localhost:3000
+      ROUTING_BASE_URL: ${ROUTING_BASE_URL:-}
     ports:
       - "127.0.0.1:5000:5000"
     command: ["sh", "-c", "npm run db:migrate && node server.js"]
