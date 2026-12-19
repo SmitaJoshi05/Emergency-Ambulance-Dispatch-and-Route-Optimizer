@@ -8,9 +8,10 @@ const {createApp}=require('../app');
 const jwt=require('jsonwebtoken');
 after(async()=>{await db.end();await sequelize.close();});
 test('all schema models exist and active resources have unique constraints',()=>{
-  assert.equal(Object.keys(models).length,15);
+  assert.equal(Object.keys(models).length,17);
   for(const key of ['ambulance_id','emergency_id']) assert.equal(models.active_dispatches.rawAttributes[key].unique,true);
   assert.equal(models.active_dispatches.primaryKeyAttribute,'assignment_id');
+  assert.equal(models.hospital_reservations.primaryKeyAttribute,'emergency_id');
 });
 test('coordinates include zero and reject out of range or non-numeric values',()=>{
   assert.equal(validCoordinate(0,90),true);

@@ -56,6 +56,7 @@ jobs:
       - run: node --test test/dispatch.integration.js
       - run: node --test test/route.integration.js
       - run: node --test test/tracking.integration.js
+      - run: node --test test/hospital.integration.js
       - run: node --test test/auth.integration.js
   frontend:
     runs-on: ubuntu-latest

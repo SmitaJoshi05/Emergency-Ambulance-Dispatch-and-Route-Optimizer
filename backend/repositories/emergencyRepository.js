@@ -20,7 +20,7 @@ function scope(user){
   return [' AND 1=0',[]];
 }
 function aStatusValid(e){return e.ambulance_operational_status==='dispatched';}
-function present(e,user){return {...e,assignment_ready:Boolean(e.assignment_ready),allowed_transitions:(transitions[e.status]||[]).filter(to=>canTransition(e.status,to,user.role)&&(to==='cancelled'||(Boolean(e.active_assignment)&&aStatusValid(e))))};}
+function present(e,user){return {...e,assignment_ready:Boolean(e.assignment_ready),allowed_transitions:(transitions[e.status]||[]).filter(to=>canTransition(e.status,to,user.role)&&(to==='cancelled'||(Boolean(e.active_assignment)&&aStatusValid(e)&&(to!=='transporting'||Boolean(e.assigned_hospital_id)))))};}
 async function create(data,user){
   return transaction(async c=>{
     const [result]=await c.execute("INSERT INTO emergencies (reference_id,created_by,patient_name,location_address,latitude,longitude,severity,description,status) VALUES (?,?,?,?,?,?,?,?,'pending')",[crypto.randomUUID(),user.id,data.patient_name,data.location_address,data.latitude,data.longitude,data.severity,data.description]);
@@ -75,6 +75,12 @@ async function updateStatus(id,{status,reason},user){
       const [vehicle]=await c.execute('SELECT status FROM ambulances WHERE id=? FOR UPDATE',[active.ambulance_id]);
       if(!vehicle.length||vehicle[0].status!=='dispatched')fail(409,'Assigned ambulance is not dispatched');
     }
+    if(status==='transporting'){
+      if(!e.assigned_hospital_id)fail(409,'Assign a hospital before transporting');
+      const [[h]]=await c.execute('SELECT operational FROM hospitals WHERE id=? FOR UPDATE',[e.assigned_hospital_id]);
+      if(!h?.operational)fail(409,'Assigned hospital is not operational');
+    }
+    if(['resolved','cancelled'].includes(status))await require('./hospitalRepository').release(c,id,user,status);
     await c.execute("UPDATE emergencies SET status=?,updated_at=UTC_TIMESTAMP(),resolved_at=CASE WHEN ?='resolved' THEN UTC_TIMESTAMP() ELSE resolved_at END,cancelled_at=CASE WHEN ?='cancelled' THEN UTC_TIMESTAMP() ELSE cancelled_at END WHERE id=?",[status,status,status,id]);
     if(['resolved','cancelled'].includes(status)&&active){
       await c.execute('UPDATE dispatch_assignments SET released_at=UTC_TIMESTAMP(),release_reason=? WHERE id=?',[status,active.assignment_id]);
