@@ -25,7 +25,7 @@ export default function App() {
           } />
 
           <Route path="/ambulances" element={
-            <PrivateRoute allowedRoles={['dispatcher', 'admin', 'hospital_staff']}>
+            <PrivateRoute allowedRoles={['dispatcher', 'admin', 'hospital_staff', 'driver']}>
               <Ambulances />
             </PrivateRoute>
           } />

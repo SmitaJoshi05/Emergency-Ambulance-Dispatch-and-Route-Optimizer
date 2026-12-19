@@ -1,6 +1,11 @@
-const service=require('../services/ambulanceService');
-exports.getAllAmbulances=async(req,res)=>res.json(await service.all(req.user));
-exports.getAvailableAmbulances=async(req,res)=>res.json(await service.available());
-exports.getAmbulanceById=async(req,res)=>res.json(await service.byId(req.params.id,req.user));
-exports.updateAmbulanceStatus=async(req,res)=>res.json(await service.updateStatus(req.params.id,req.body?.status,req.user));
-exports.updateAmbulanceLocation=async(req,res)=>res.json(await service.updateLocation(req.params.id,req.body||{},req.user));
+const s=require('../services/ambulanceService');
+exports.getAllAmbulances=async(req,res)=>res.json(await s.all(req.user,req.query));
+exports.getAvailableAmbulances=async(req,res)=>res.json(await s.available(req.user,req.query));
+exports.getAmbulanceById=async(req,res)=>res.json(await s.byId(req.params.id,req.user));
+exports.register=async(req,res)=>res.status(201).json(await s.register(req.body,req.user));
+exports.edit=async(req,res)=>res.json(await s.edit(req.params.id,req.body,req.user));
+exports.assignDriver=async(req,res)=>res.json(await s.assignDriver(req.params.id,req.body,req.user));
+exports.updateAmbulanceStatus=async(req,res)=>res.json(await s.updateStatus(req.params.id,req.body,req.user));
+exports.updateAmbulanceLocation=async(req,res)=>res.json(await s.updateLocation(req.params.id,req.body,req.user));
+exports.history=async(req,res)=>res.json(await s.history(req.params.id,req.user));
+exports.drivers=async(req,res)=>res.json(await s.drivers());

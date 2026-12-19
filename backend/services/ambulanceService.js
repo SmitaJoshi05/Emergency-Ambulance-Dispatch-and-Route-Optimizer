@@ -1,9 +1,15 @@
 const repo=require('../repositories/ambulanceRepository');
 const {fail}=require('./errors');
-const {validCoordinate}=require('./coordinates');
-async function all(user){const ambulances=await repo.all(user);return {count:ambulances.length,ambulances};}
-async function available(){const ambulances=await repo.available();return {count:ambulances.length,ambulances};}
-async function byId(id,user){const item=await repo.byId(id);if(!item)fail(404,'Ambulance not found');if(user?.role==='driver'&&item.driver_id!==user.id)fail(403,'Drivers can only access their own ambulance');return item;}
-async function updateStatus(id,status,user){if(!['available','dispatched','maintenance'].includes(status))fail(400,'status must be available, dispatched, or maintenance');await byId(id,user);if(!await repo.status(id,status,user))fail(404,'Ambulance not found');return {message:"Ambulance status updated to '"+status+"'"};}
-async function updateLocation(id,body,user){const {latitude,longitude}=body;if(!validCoordinate(latitude,90)||!validCoordinate(longitude,180))fail(400,'Valid latitude and longitude are required');await byId(id,user);if(!await repo.location(id,latitude,longitude,user))fail(404,'Ambulance not found');return {message:'Location updated'};}
-module.exports={all,available,byId,updateStatus,updateLocation};
+const p=require('./ambulancePolicy');
+async function all(user,query={}){return repo.list(user,p.query(query));}
+async function available(user,query={}){return repo.list(user,{...p.query(query),status:'available',eligibility:'eligible'});}
+async function byId(id,user){const item=await repo.byId(p.positiveId(id),user);if(!item)fail(404,'Ambulance not found');return item;}
+async function duplicate(fn){try{return await fn();}catch(e){if(e.code==='ER_DUP_ENTRY')fail(409,'Vehicle number or driver already assigned');throw e;}}
+async function register(body,user){return {message:'Ambulance registered',ambulance:await duplicate(()=>repo.register(p.details(body),user))};}
+async function edit(id,body,user){return {message:'Ambulance updated',ambulance:await duplicate(()=>repo.edit(p.positiveId(id),p.details(body),user))};}
+async function assignDriver(id,body,user){return {message:'Driver assignment updated',ambulance:await duplicate(()=>repo.assignDriver(p.positiveId(id),p.driver(body),user))};}
+async function updateStatus(id,body,user){return {message:'Ambulance status updated',ambulance:await repo.status(p.positiveId(id),p.statusInput(body),user)};}
+async function updateLocation(id,body,user){return {message:'Location updated',ambulance:await repo.location(p.positiveId(id),p.location(body),user)};}
+async function history(id,user){return repo.history(p.positiveId(id),user);}
+async function drivers(){return {drivers:await repo.drivers()};}
+module.exports={all,available,byId,register,edit,assignDriver,updateStatus,updateLocation,history,drivers};

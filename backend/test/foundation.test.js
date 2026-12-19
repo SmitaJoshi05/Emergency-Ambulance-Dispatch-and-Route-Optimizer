@@ -8,7 +8,7 @@ const {createApp}=require('../app');
 const jwt=require('jsonwebtoken');
 after(async()=>{await db.end();await sequelize.close();});
 test('all schema models exist and active resources have unique constraints',()=>{
-  assert.equal(Object.keys(models).length,14);
+  assert.equal(Object.keys(models).length,15);
   for(const key of ['ambulance_id','emergency_id']) assert.equal(models.active_dispatches.rawAttributes[key].unique,true);
   assert.equal(models.active_dispatches.primaryKeyAttribute,'assignment_id');
 });
@@ -60,4 +60,22 @@ test('emergency policy rejects invalid fields, pagination and transitions',()=>{
   assert.equal(p.canTransition('dispatched','en_route','driver'),true);
   assert.equal(p.canTransition('pending','cancelled','driver'),false);
   assert.equal(p.canTransition('resolved','pending','admin'),false);
+});
+
+test('fleet eligibility excludes stale, manual, unverified and active vehicles',()=>{
+  const p=require('../services/ambulancePolicy');
+  const now=Date.now(),fresh=new Date(now-1000);
+  const a={status:'available',driver_id:1,driver_role:'driver',driver_account_status:'active',driver_must_change_password:false,vehicle_type:'basic',capabilities_verified_at:fresh,latitude:0,longitude:0,gps_captured_at:fresh,gps_updated_at:fresh,location_source:'device',active_assignment:0};
+  assert.equal(p.eligibility(a,false,now).eligible,true);
+  assert.equal(p.eligibility({...a,active_assignment:1},false,now).eligible,false);
+  assert.equal(p.eligibility({...a,location_source:'manual'},true,now).eligible,false);
+  assert.equal(p.eligibility({...a,location_source:'simulated'},false,now).eligible,false);
+  assert.equal(p.eligibility({...a,location_source:'simulated'},true,now).eligible,true);
+  assert.equal(p.freshness({...a,gps_captured_at:new Date(now-121000)},now),'stale');
+  assert.equal(p.freshness({...a,gps_captured_at:null},now),'missing');
+  assert.throws(()=>p.statusInput({status:'dispatched'}),{status:409});
+  assert.throws(()=>p.statusInput({status:'breakdown'}),{status:400});
+  assert.throws(()=>p.location({latitude:0,longitude:0,source:'device'}),{status:400});
+  assert.throws(()=>p.location({latitude:0,longitude:0,captured_at:new Date(now+60000).toISOString()}),{status:400});
+  assert.equal(p.location({latitude:0,longitude:0},now).source,'manual');
 });

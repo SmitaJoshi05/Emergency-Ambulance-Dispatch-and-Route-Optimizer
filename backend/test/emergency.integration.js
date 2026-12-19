@@ -18,7 +18,8 @@ test('emergency queue, validation, scoped records, transactional transitions and
   }
   const input={latitude:0,longitude:0,severity:'critical',patient_name:'Phase4 fixture',location_address:'Synthetic 100% location',description:'Synthetic test'};
   try{
-    const [admin,dispatcher,driver,staff]=await Promise.all(['admin','dispatcher','driver','hospital_staff'].map(login));
+    await m.users.create({name:'Phase4 fixture driver',email:'phase4driver@demo.invalid',role:'driver',password:await require('bcryptjs').hash(process.env.DEMO_ADMIN_PASSWORD,12)});
+    const [admin,dispatcher,driver,staff]=await Promise.all(['admin','dispatcher','phase4driver','hospital_staff'].map(login));
     const create=await call('/emergencies',dispatcher,'POST',input);assert.equal(create.status,201);
     const e=create.data.emergency;assert.match(e.reference_id,/^[a-f0-9-]{36}$/i);assert.equal(e.assignment_ready,true);
     const second=await call('/emergencies',admin,'POST',{...input,severity:'low'});assert.equal(second.status,201);assert.notEqual(e.reference_id,second.data.emergency.reference_id);
@@ -45,7 +46,7 @@ test('emergency queue, validation, scoped records, transactional transitions and
     assert.equal((await call('/emergencies/'+second.data.emergency.id+'/status',admin,'PATCH',{status:'pending'})).status,409);
     assert.equal((await call('/emergencies?status=active&q='+second.data.emergency.reference_id,admin)).data.total,0);
     assert.equal((await call('/emergencies?status=cancelled&q='+second.data.emergency.reference_id,admin)).data.total,1);
-    const d=await m.users.findOne({where:{email:'driver@demo.invalid'}});
+    const d=await m.users.findOne({where:{email:'phase4driver@demo.invalid'}});
     const a=await m.users.findOne({where:{email:'admin@demo.invalid'}});
     const hospital=await m.hospitals.findOne({where:{name:'Demo Hospital'}});
     const vehicle=await m.ambulances.create({vehicle_number:'PHASE4-SYNTHETIC',driver_id:d.id,status:'dispatched'});

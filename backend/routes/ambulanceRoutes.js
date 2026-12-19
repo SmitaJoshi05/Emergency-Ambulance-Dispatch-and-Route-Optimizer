@@ -1,44 +1,17 @@
-const express = require('express');
-const router = express.Router();
-const {
-  getAllAmbulances,
-  getAvailableAmbulances,
-  getAmbulanceById,
-  updateAmbulanceStatus,
-  updateAmbulanceLocation,
-} = require('../controllers/ambulanceController');
-const { protect, authorize } = require('../middleware/authMiddleware');
-
+const express=require('express');
+const router=express.Router();
+const c=require('../controllers/ambulanceController');
+const {protect,authorize}=require('../middleware/authMiddleware');
+const fleet=['admin','dispatcher'],writers=[...fleet,'driver'],readers=[...writers,'hospital_staff'];
 router.use(protect);
-
-router.get(
-  '/',
-  authorize('dispatcher', 'admin', 'hospital_staff'),
-  getAllAmbulances
-);
-
-router.get(
-  '/available',
-  authorize('dispatcher', 'admin'),
-  getAvailableAmbulances
-);
-
-router.get(
-  '/:id',
-  authorize('dispatcher', 'admin', 'driver'),
-  getAmbulanceById
-);
-
-router.patch(
-  '/:id/status',
-  authorize('dispatcher', 'admin', 'driver'),
-  updateAmbulanceStatus
-);
-
-router.patch(
-  '/:id/location',
-  authorize('driver', 'dispatcher', 'admin'),
-  updateAmbulanceLocation
-);
-
-module.exports = router;
+router.get('/',authorize(...readers),c.getAllAmbulances);
+router.get('/available',authorize(...fleet),c.getAvailableAmbulances);
+router.get('/drivers',authorize(...fleet),c.drivers);
+router.post('/',authorize(...fleet),c.register);
+router.get('/:id/history',authorize(...writers),c.history);
+router.get('/:id',authorize(...readers),c.getAmbulanceById);
+router.patch('/:id',authorize(...fleet),c.edit);
+router.patch('/:id/driver',authorize(...fleet),c.assignDriver);
+router.patch('/:id/status',authorize(...writers),c.updateAmbulanceStatus);
+router.patch('/:id/location',authorize(...writers),c.updateAmbulanceLocation);
+module.exports=router;

@@ -79,7 +79,11 @@ async function updateStatus(id,{status,reason},user){
     if(['resolved','cancelled'].includes(status)&&active){
       await c.execute('UPDATE dispatch_assignments SET released_at=UTC_TIMESTAMP(),release_reason=? WHERE id=?',[status,active.assignment_id]);
       await c.execute('DELETE FROM active_dispatches WHERE assignment_id=?',[active.assignment_id]);
-      await c.execute("UPDATE ambulances SET status='available',last_updated=UTC_TIMESTAMP() WHERE id=? AND status='dispatched'",[active.ambulance_id]);
+      const [released]=await c.execute("UPDATE ambulances SET status='available',status_reason=NULL,last_updated=UTC_TIMESTAMP() WHERE id=? AND status='dispatched'",[active.ambulance_id]);
+      if(released.affectedRows){
+        await c.execute("INSERT INTO ambulance_status_history(ambulance_id,previous_status,new_status,actor_id,reason) VALUES (?,'dispatched','available',?,?)",[active.ambulance_id,user.id,'Emergency '+status]);
+        await c.execute("INSERT INTO audit_logs(actor_id,action,resource_type,resource_id,outcome) VALUES (?,'ambulance_released','ambulance',?,'success')",[user.id,String(active.ambulance_id)]);
+      }
     }
     await historyEvent(c,id,e.status,status,user,reason);
     return byId(id,user,c);
